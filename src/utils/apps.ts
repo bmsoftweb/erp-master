@@ -1,6 +1,6 @@
 import {
   BarChart3, ClipboardList, Globe, Handshake, LayoutDashboard, LayoutGrid, Package, Settings, ShoppingBag, ShoppingCart,
-  Users, type LucideIcon,
+  Store, Users, type LucideIcon,
 } from 'lucide-react';
 
 /** Ícone e cor de cada app BMsoft: o mesmo no logo do app, no card de Módulos e na aba do Master */
@@ -21,6 +21,7 @@ const v = (Icone: LucideIcon, cor: string): VisualApp => ({ Icone, fundo: `bg-${
 // bg-violet-600 text-violet-600 dark:text-violet-400 bg-sky-600 text-sky-600 dark:text-sky-400
 // bg-slate-600 text-slate-600 dark:text-slate-400 bg-teal-600 text-teal-600 dark:text-teal-400
 // bg-indigo-600 text-indigo-600 dark:text-indigo-400 bg-stone-500 text-stone-500 dark:text-stone-400
+// bg-fuchsia-600 text-fuchsia-600 dark:text-fuchsia-400
 
 export const VISUAL_MASTER = v(LayoutGrid, 'blue');
 
@@ -31,6 +32,7 @@ const POR_SIGLA: [string[], VisualApp][] = [
   [['VEN'], v(ShoppingCart, 'orange')],
   [['COM'], v(ShoppingBag, 'cyan')],
   [['CRM'], v(Handshake, 'rose')],
+  [['B2B'], v(Store, 'fuchsia')],
   [['CAD'], v(ClipboardList, 'violet')],
   [['USU', 'RH'], v(Users, 'sky')],
   [['CFG', 'SYS'], v(Settings, 'slate')],

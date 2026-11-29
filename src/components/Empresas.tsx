@@ -9,7 +9,7 @@ import { AvisoErro } from './AvisoErro';
 import { listar } from '../services/api';
 import { cnpjValido, formatarCnpj, limparCnpj } from '../utils/cnpj';
 import { formatarCep, formatarTelefone, limparDigitos, simNao } from '../utils/formato';
-import { NOME_ATUACAO, TIPOS_ATUACAO, UFS } from '../utils/listas';
+import { NOME_ATUACAO, PAF_UFS, TIPOS_ATUACAO, UFS } from '../utils/listas';
 import { ehSuper } from '../utils/menu';
 import type { Empresa, Grupo, Usuario } from '../types';
 
@@ -67,7 +67,7 @@ export const Empresas: React.FC<{ usuario: Usuario; grupo: Grupo; onVoltar: () =
       ]}
       novo={() => {
         const vazio = Object.fromEntries(TEXTOS.map((k) => [k, ''])) as Record<(typeof TEXTOS)[number], string>;
-        return { ...vazio, grupo_id: grupo.id, razao_social: '', cnpj: '', tipo_atuacao: '', ativo: true };
+        return { ...vazio, grupo_id: grupo.id, razao_social: '', cnpj: '', tipo_atuacao: '', paf_uf: null, ativo: true };
       }}
       doRegistro={({ id: _id, grupo_nome: _g, ativo, ...e }) => ({ ...e, ativo: !!ativo })}
       validar={(f) => (cnpjValido(f.cnpj) ? null : 'CNPJ inválido: confira os dígitos.')}
@@ -126,6 +126,17 @@ export const Empresas: React.FC<{ usuario: Usuario; grupo: Grupo; onVoltar: () =
               {UFS.map((u) => (
                 <option key={u} value={u}>
                   {u}
+                </option>
+              ))}
+            </select>
+          </Campo>
+          <Campo rotulo="PAF-NFC-e" dica="Cada estado tem requisitos próprios; só aparecem os estados já atendidos pelo sistema.">
+            <select value={f.paf_uf ?? ''} onChange={(e) => alterar({ paf_uf: e.target.value || null })} className={INPUT_CLASS}>
+              <option value="">Não usa</option>
+              {/* Gravado direto no banco com um estado não atendido: aparece para o usuário ver e trocar */}
+              {[...PAF_UFS, ...(f.paf_uf && !PAF_UFS.includes(f.paf_uf) ? [f.paf_uf] : [])].map((u) => (
+                <option key={u} value={u}>
+                  PAF de {u}
                 </option>
               ))}
             </select>

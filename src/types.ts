@@ -37,6 +37,8 @@ export interface Empresa {
   bairro: string | null;
   cidade: string | null;
   uf: string | null;
+  /** UF do PAF-NFC-e que a filial segue (null = não usa PAF) */
+  paf_uf: string | null;
   telefone: string | null;
   email: string | null;
   ativo: number;

@@ -9,7 +9,7 @@ import { emitirToken, lerToken } from './sessao.js';
 import { carregarPfx } from './certificado.js';
 import { CATALOGOS, COLUNAS_BLOQUEADAS, FORMATOS, MODOS, aplicarModelo, catalogoDoGrupo, executarLeitura, modeloSql, validarSqlProprio } from './pesquisaCatalogo.js';
 import { cnpjValido, limparCnpj } from '../src/utils/cnpj.js';
-import { FINALIDADES_SMTP, TIPOS_ATUACAO, UFS } from '../src/utils/listas.js';
+import { FINALIDADES_SMTP, PAF_UFS, TIPOS_ATUACAO, UFS } from '../src/utils/listas.js';
 
 type Linha = RowDataPacket & Record<string, unknown>;
 
@@ -614,7 +614,7 @@ export function createApp() {
       return (
         await pool.query<Linha[]>(
           `SELECT e.id, e.grupo_id, g.nome AS grupo_nome, e.razao_social, e.nome_fantasia, e.cnpj, e.inscricao_estadual, e.inscricao_municipal,
-                  e.tipo_atuacao, e.cep, e.logradouro, e.numero, e.complemento, e.bairro, e.cidade, e.uf, e.telefone, e.email, e.ativo
+                  e.tipo_atuacao, e.cep, e.logradouro, e.numero, e.complemento, e.bairro, e.cidade, e.uf, e.paf_uf, e.telefone, e.email, e.ativo
              FROM sys_empresas e LEFT JOIN sys_grupos g ON g.id = e.grupo_id WHERE ${f.sql} ORDER BY e.razao_social`,
           f.params,
         )
@@ -630,6 +630,9 @@ export function createApp() {
     if (uf && !UFS.includes(uf)) throw new ErroApi(400, 'UF inválida.');
     const cep = digitos(b.cep, 8);
     if (cep && cep.length !== 8) throw new ErroApi(400, 'O CEP tem 8 dígitos.');
+    // PAF-NFC-e: só os estados que o sistema atende (cada estado tem os seus requisitos)
+    const pafUf = String(b.paf_uf || '').toUpperCase();
+    if (pafUf && !PAF_UFS.includes(pafUf)) throw new ErroApi(400, `O PAF-NFC-e de ${pafUf} ainda não é atendido pelo sistema.`);
     return {
       grupo_id: id(b.grupo_id, 'Grupo'),
       razao_social: texto(b.razao_social, 'Razão social', 150, true),
@@ -645,6 +648,7 @@ export function createApp() {
       bairro: opcional(b.bairro, 'Bairro', 80),
       cidade: opcional(b.cidade, 'Cidade', 80),
       uf: uf || null,
+      paf_uf: pafUf || null,
       telefone: digitos(b.telefone, 20) || null,
       email: opcional(b.email, 'E-mail', 120),
       ativo: flag(b.ativo),

@@ -2,6 +2,11 @@
 
 Mais recente primeiro. PATCH a cada envio ao GitHub; MAJOR/MINOR só quando pedido.
 
+## 0.1.9 — 2026-11-29
+
+- Empresas: campo "PAF-NFC-e" (`sys_empresas.paf_uf`, script `erp-pdv/code/extras/2026-11-29_sys_empresas_paf_uf.sql`): "Não usa" ou o estado do PAF (por enquanto só SC, cada estado tem requisitos próprios). Os módulos ligam ou desligam as exigências do PAF por filial.
+- Módulos: ícone e cor do portal B2B.
+
 ## 0.1.8 — 2026-11-24
 
 - Configurações da empresa: aba "E-mail (SMTP)" com as contas de envio da empresa (`sys_empresas_smtp`), uma por finalidade (Padrão, NF-e, Compras, CRM comercial, CRM suporte), "Responder para" e "Testar conexão". O erp-nfe, o erp-compras e o erp-crm passam a ler dali.
