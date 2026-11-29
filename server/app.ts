@@ -1008,7 +1008,9 @@ export function createApp() {
         arq_sist: texto(b.arq_sist, 'Arquitetura do sistema', 120, true),
         versao: texto(b.versao, 'Versão do PAF-NFC-e', 10, true),
       };
-      await pool.query('INSERT INTO sys_paf SET ?, id = 1, criado_em = NOW() ON DUPLICATE KEY UPDATE ?, atualizado_em = NOW()', [p, p]);
+      // atualizado_em é a "data da última atualização instalada" do Menu Fiscal (Requisito VI, I): só anda quando a versão muda
+      // (vem antes do SET dos campos, porque o MySQL avalia da esquerda para a direita)
+      await pool.query('INSERT INTO sys_paf SET ?, id = 1, criado_em = NOW() ON DUPLICATE KEY UPDATE atualizado_em = IF(versao <=> VALUES(versao), atualizado_em, NOW()), ?', [p, p]);
     }),
   );
 

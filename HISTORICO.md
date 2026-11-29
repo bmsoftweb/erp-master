@@ -2,6 +2,10 @@
 
 Mais recente primeiro. PATCH a cada envio ao GitHub; MAJOR/MINOR só quando pedido.
 
+## 0.1.10 — 2026-11-29
+
+- PAF-NFC-e (Ato DIAT 54/2026, Requisito VI, I): a data da última atualização (`sys_paf.atualizado_em`) só muda quando a versão do PAF muda; editar os outros dados da desenvolvedora não mexe nela.
+
 ## 0.1.9 — 2026-11-29
 
 - Empresas: campo "PAF-NFC-e" (`sys_empresas.paf_uf`, script `erp-pdv/code/extras/2026-11-29_sys_empresas_paf_uf.sql`): "Não usa" ou o estado do PAF (por enquanto só SC, cada estado tem requisitos próprios). Os módulos ligam ou desligam as exigências do PAF por filial.
