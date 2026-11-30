@@ -129,12 +129,15 @@ export default function App() {
       if (e.data?.tipo !== 'bm:abrir-modulo') return;
       const url = String(e.data.url ?? '');
       const sigla = String(e.data.sigla ?? '').toUpperCase();
-      if (!/^https?:\/\//.test(url) || !sigla) return;
+      if (!/^https?:\/\//.test(url) || !/^[A-Z0-9]{2,10}$/.test(sigla)) return;
       const m = (await meusModulos().catch(() => [])).find((x) => x.url && (x.sigla || '').toUpperCase().includes(sigla));
-      if (!m) return void window.open(url, '_blank', 'noopener'); // módulo não liberado no Master: aba do navegador
+      // App sem cadastro em Módulos (erp-nfe, erp-nfs): aba com o título pedido; id negativo fixo pela sigla
+      const aba = m
+        ? { id: m.id, titulo: m.descricao, sigla: m.sigla, url }
+        : { id: -parseInt(sigla, 36), titulo: String(e.data.titulo || sigla).slice(0, 40), sigla, url };
       // Já aberto: só ativa (não recarrega, para não perder o que está em andamento nele)
-      setAbas((l) => (l.some((a) => a.id === m.id) ? l : [...l, { id: m.id, titulo: m.descricao, sigla: m.sigla, url }]));
-      setAbaAtiva(m.id);
+      setAbas((l) => (l.some((a) => a.id === aba.id) ? l : [...l, aba]));
+      setAbaAtiva(aba.id);
     };
     window.addEventListener('message', ouvir);
     return () => window.removeEventListener('message', ouvir);

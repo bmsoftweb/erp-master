@@ -2,6 +2,10 @@
 
 Mais recente primeiro. PATCH a cada envio ao GitHub; MAJOR/MINOR só quando pedido.
 
+## 0.1.13 — 2026-11-30
+
+- Abas de módulo: app pedido por um módulo sem cadastro em Módulos (erp-nfe, erp-nfs) abre numa aba com o título enviado e o ícone de nota fiscal; clicar de novo só passa para ela.
+
 ## 0.1.12 — 2026-11-30
 
 - Abas de módulo: um módulo aberto no Master pode pedir a aba de outro, já logado (mensagem `bm:abrir-modulo` com sigla e link; ex.: erp-vendas › Produtos abre o Estoque). Só vale para mensagem de um módulo aberto aqui e para módulo liberado ao usuário; com a aba já aberta, só passa para ela, sem recarregar.

@@ -1,5 +1,5 @@
 import {
-  BarChart3, ClipboardList, Globe, Handshake, LayoutDashboard, LayoutGrid, Package, Settings, ShoppingBag, ShoppingCart,
+  BarChart3, ClipboardList, FileText, Globe, Handshake, LayoutDashboard, LayoutGrid, Package, Settings, ShoppingBag, ShoppingCart,
   Store, Users, type LucideIcon,
 } from 'lucide-react';
 
@@ -38,6 +38,7 @@ const POR_SIGLA: [string[], VisualApp][] = [
   [['CFG', 'SYS'], v(Settings, 'slate')],
   [['WEB'], v(Globe, 'teal')],
   [['DAS'], v(LayoutDashboard, 'indigo')],
+  [['NF'], v(FileText, 'teal')], // erp-nfe e erp-nfs (por último: 'NF' cabe em outras siglas)
 ];
 const PADRAO: VisualApp = { Icone: LayoutGrid, fundo: 'bg-stone-500', texto: 'text-stone-500 dark:text-stone-400' };
 
