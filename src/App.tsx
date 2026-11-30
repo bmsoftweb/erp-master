@@ -12,7 +12,7 @@ import { Modulos } from './components/Modulos';
 import { Configuracoes } from './components/Configuracoes';
 import { AvisoErro } from './components/AvisoErro';
 import { BarraAbas, type AbaModulo } from './components/BarraAbas';
-import { linkModulo, revalidarSessao, setAoExpirarSessao, setTokenSessao } from './services/api';
+import { linkModulo, meusModulos, revalidarSessao, setAoExpirarSessao, setTokenSessao } from './services/api';
 import { lerSessao, limparSessao, salvarSessao, type Sessao } from './utils/session';
 import { podeAcessar, telaInicial } from './utils/menu';
 import type { Grupo, Modulo, Usuario } from './types';
@@ -116,11 +116,25 @@ export default function App() {
   const avisoVolta = erroVolta && <AvisoErro mensagem={erroVolta} onFechar={() => setErroVolta(null)} />;
 
   // Sair dentro de um módulo aberto aqui: o módulo pede (postMessage) e a aba dele fecha, em vez de ir para o login.
+  // Módulo que abre outro já logado (erp-vendas › Produtos → erp-estoque): pede a aba do outro aqui, pela sigla.
   // Só vale para mensagem vinda de um iframe de módulo deste Master.
   useEffect(() => {
-    const ouvir = (e: MessageEvent) => {
-      if (e.data?.tipo !== 'bm:fechar-modulo') return;
-      for (const [id, frame] of iframes.current) if (frame.contentWindow === e.source) fecharAba(id);
+    const ouvir = async (e: MessageEvent) => {
+      const doModulo = [...iframes.current.values()].some((frame) => frame.contentWindow === e.source);
+      if (!doModulo) return;
+      if (e.data?.tipo === 'bm:fechar-modulo') {
+        for (const [id, frame] of iframes.current) if (frame.contentWindow === e.source) fecharAba(id);
+        return;
+      }
+      if (e.data?.tipo !== 'bm:abrir-modulo') return;
+      const url = String(e.data.url ?? '');
+      const sigla = String(e.data.sigla ?? '').toUpperCase();
+      if (!/^https?:\/\//.test(url) || !sigla) return;
+      const m = (await meusModulos().catch(() => [])).find((x) => x.url && (x.sigla || '').toUpperCase().includes(sigla));
+      if (!m) return void window.open(url, '_blank', 'noopener'); // módulo não liberado no Master: aba do navegador
+      // Já aberto: só ativa (não recarrega, para não perder o que está em andamento nele)
+      setAbas((l) => (l.some((a) => a.id === m.id) ? l : [...l, { id: m.id, titulo: m.descricao, sigla: m.sigla, url }]));
+      setAbaAtiva(m.id);
     };
     window.addEventListener('message', ouvir);
     return () => window.removeEventListener('message', ouvir);

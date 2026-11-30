@@ -2,6 +2,10 @@
 
 Mais recente primeiro. PATCH a cada envio ao GitHub; MAJOR/MINOR só quando pedido.
 
+## 0.1.12 — 2026-11-30
+
+- Abas de módulo: um módulo aberto no Master pode pedir a aba de outro, já logado (mensagem `bm:abrir-modulo` com sigla e link; ex.: erp-vendas › Produtos abre o Estoque). Só vale para mensagem de um módulo aberto aqui e para módulo liberado ao usuário; com a aba já aberta, só passa para ela, sem recarregar.
+
 ## 0.1.11 — 2026-11-29
 
 - Usuários: campo "Módulos liberados" (operador), com toggles em árvore; nenhum marcado = vê todos. Grava em `sys_usuarios_modulos` (script `erp-master/extras/2026-11-29_usuarios_modulos.sql`); super e admin continuam vendo todos.
