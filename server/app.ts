@@ -111,10 +111,39 @@ function grupoPermitido(res: Response, grupoId: number) {
   return grupoId;
 }
 
-/** Módulos do lançador: todos, para admin e operador (a diferença é que o operador só tem esta tela) */
-// ponytail: sem filtro por usuário; filtrar pelo sys_usuarios.config quando o formato das permissões estiver definido
-async function modulosDoUsuario(): Promise<Linha[]> {
-  return (await pool.query<Linha[]>('SELECT id, empresa_id, pai_id, sigla, descricao, descricao_detalhada, url, obs FROM sys_modulos ORDER BY pai_id, id'))[0];
+/** Módulos liberados ao usuário (sys_usuarios_modulos); sem a tabela (script extras/2026-11-29_usuarios_modulos.sql), nenhum */
+async function liberados(usuarioId: number): Promise<number[]> {
+  try {
+    const [l] = await pool.query<Linha[]>('SELECT modulo_id FROM sys_usuarios_modulos WHERE usuario_id = ?', [usuarioId]);
+    return l.map((x) => Number(x.modulo_id));
+  } catch (err) {
+    if ((err as { code?: string }).code === 'ER_NO_SUCH_TABLE') return [];
+    throw err;
+  }
+}
+
+/**
+ * Módulos do lançador. Super e admin: todos. Operador (user): os liberados no cadastro dele, com os filhos de cada um
+ * e os pais (para chegar até eles); sem nenhum liberado, todos (como antes da sys_usuarios_modulos).
+ */
+async function modulosDoUsuario(res: Response): Promise<Linha[]> {
+  const [todos] = await pool.query<Linha[]>('SELECT id, empresa_id, pai_id, sigla, descricao, descricao_detalhada, url, obs FROM sys_modulos ORDER BY pai_id, id');
+  const eu = usuarioAtual(res);
+  const lib = eu.role === 'user' ? await liberados(eu.id) : [];
+  if (!lib.length) return todos;
+  const pai = new Map(todos.map((m) => [Number(m.id), Number(m.pai_id)]));
+  // Corrente do módulo até a raiz (limite contra ciclo no cadastro)
+  const corrente = (id: number) => {
+    const c: number[] = [];
+    for (let i = id; i && c.length < 20; i = pai.get(i) ?? 0) c.push(i);
+    return c;
+  };
+  const visiveis = new Set<number>();
+  for (const m of todos) {
+    const c = corrente(Number(m.id));
+    if (c.some((x) => lib.includes(x))) c.forEach((x) => visiveis.add(x));
+  }
+  return todos.filter((m) => visiveis.has(Number(m.id)));
 }
 
 /** App Express com todas as rotas /api. Local: server.ts adiciona o Vite e o listen; Vercel: api/index.ts */
@@ -176,13 +205,13 @@ export function createApp() {
   // ==========================================================
   // Módulos (todos os papéis)
   // ==========================================================
-  app.get('/api/modulos', rota(modulosDoUsuario));
+  app.get('/api/modulos', rota(async (_req, res) => modulosDoUsuario(res)));
 
   /** Endereço do módulo com o acesso do usuário: montado aqui para a senha não ir ao navegador */
   app.get(
     '/api/modulos/:id/link',
     rota(async (req, res) => {
-      const m = (await modulosDoUsuario()).find((x) => Number(x.id) === id(req.params.id));
+      const m = (await modulosDoUsuario(res)).find((x) => Number(x.id) === id(req.params.id));
       if (!m) throw new ErroApi(404, 'Módulo não encontrado ou não liberado para o seu perfil.');
       const url = String(m.url || '');
       if (!url) throw new ErroApi(400, `O módulo "${m.descricao}" não tem endereço cadastrado.`);
@@ -1051,7 +1080,17 @@ export function createApp() {
           ORDER BY u.login`,
         f.params,
       );
-      return rows.map((u) => ({ ...u, empresas: u.empresas ? String(u.empresas).split(',').map(Number) : [] }));
+      // Módulos liberados (sys_usuarios_modulos; sem a tabela, nenhum = todos)
+      const modulos = new Map<number, number[]>();
+      if (rows.length) {
+        try {
+          const [l] = await pool.query<Linha[]>('SELECT usuario_id, modulo_id FROM sys_usuarios_modulos WHERE usuario_id IN (?)', [rows.map((u) => u.id)]);
+          for (const x of l) modulos.set(Number(x.usuario_id), [...(modulos.get(Number(x.usuario_id)) ?? []), Number(x.modulo_id)]);
+        } catch (err) {
+          if ((err as { code?: string }).code !== 'ER_NO_SUCH_TABLE') throw err;
+        }
+      }
+      return rows.map((u) => ({ ...u, empresas: u.empresas ? String(u.empresas).split(',').map(Number) : [], modulos: modulos.get(Number(u.id)) ?? [] }));
     }),
   );
 
@@ -1083,6 +1122,8 @@ export function createApp() {
     else if (codigo === null) dados.senha_hash = '';
     const empresas = [...new Set((Array.isArray(b.empresas) ? b.empresas : []).map((e) => id(e, 'Empresa')))];
     const usadas = [...new Set([dados.empresa_id as number, ...empresas])];
+    // Módulos liberados: só valem para o operador (user); nenhum = todos
+    const modulos = [...new Set((Array.isArray(b.modulos) ? b.modulos : []).map((m) => id(m, 'Módulo')))];
 
     const conn = await pool.getConnection();
     try {
@@ -1098,6 +1139,14 @@ export function createApp() {
       }
       await conn.query('DELETE FROM sys_usuarios_empresas WHERE usuario_id = ?', [codigo]);
       if (empresas.length) await conn.query('INSERT INTO sys_usuarios_empresas (usuario_id, empresa_id) VALUES ?', [empresas.map((e) => [codigo, e])]);
+      try {
+        await conn.query('DELETE FROM sys_usuarios_modulos WHERE usuario_id = ?', [codigo]);
+        if (modulos.length) await conn.query('INSERT INTO sys_usuarios_modulos (usuario_id, modulo_id) VALUES ?', [modulos.map((m) => [codigo, m])]);
+      } catch (err) {
+        // Sem a tabela, o usuário sem módulos marcados grava como antes; com módulos marcados, falta o script
+        if ((err as { code?: string }).code !== 'ER_NO_SUCH_TABLE') throw err;
+        if (modulos.length) throw new ErroApi(400, 'Falta criar a tabela dos módulos liberados: rode o script extras/2026-11-29_usuarios_modulos.sql.');
+      }
       await conn.commit();
       return { id: codigo };
     } catch (err) {

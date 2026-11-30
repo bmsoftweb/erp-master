@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Plug } from 'lucide-react';
+import { Mail, Plug } from 'lucide-react';
 import { CadastroCrm } from './CadastroCrm';
 import { Campo, INPUT_CLASS } from './FormCrm';
 import { AvisoErro, Toast } from './AvisoErro';
@@ -14,6 +14,8 @@ import { formatarDataHora, simNao } from '../utils/formato';
  * os do erp-pdv) e o erp-compras, as cotações. As respostas vão para "Responder para" ou, em branco, para o remetente.
  */
 
+const BOTAO_CAMPO =
+  'inline-flex shrink-0 items-center gap-1.5 h-[34px] px-3 rounded-md text-xs font-medium text-stone-600 dark:text-stone-300 border border-stone-300 dark:border-stone-700 cursor-pointer hover:bg-stone-100 dark:hover:bg-stone-800 disabled:opacity-50 disabled:cursor-not-allowed';
 const selecionar = (e: React.FocusEvent<HTMLInputElement>) => e.target.select();
 
 export const SmtpEmpresa: React.FC<{ empresaId: number }> = ({ empresaId }) => {
@@ -97,7 +99,23 @@ export const SmtpEmpresa: React.FC<{ empresaId: number }> = ({ empresaId }) => {
               </select>
             </Campo>
             <Campo rotulo="Servidor SMTP" span={2}>
-              <input required autoFocus maxLength={255} value={f.host} onChange={(e) => alterar({ host: e.target.value })} onFocus={selecionar} placeholder="smtp.provedor.com.br" className={INPUT_CLASS} />
+              <div className="flex gap-2">
+                <input required autoFocus maxLength={255} value={f.host} onChange={(e) => alterar({ host: e.target.value })} onFocus={selecionar} placeholder="smtp.provedor.com.br" className={INPUT_CLASS} />
+                <button
+                  type="button"
+                  onClick={() => {
+                    alterar({ host: 'smtp.gmail.com', porta: '587', usa_ssl: false, usa_tls: true });
+                    // Falta só o que é da conta: o endereço (se ainda não veio) e a senha
+                    setTimeout(() => document.getElementById(f.usuario.trim() ? 'smtp-senha' : 'smtp-usuario')?.focus());
+                  }}
+                  title="Gmail"
+                  data-dica-desc="Preenche servidor, porta e segurança do Gmail. Falta o endereço e a senha de app da conta Google"
+                  className={BOTAO_CAMPO}
+                >
+                  <Mail className="w-3.5 h-3.5" />
+                  Gmail
+                </button>
+              </div>
             </Campo>
             <Campo rotulo="Porta" dica="Em branco: 465 com SSL, 587 sem.">
               <input value={f.porta} onChange={(e) => alterar({ porta: e.target.value.replace(/\D/g, '').slice(0, 5) })} onFocus={selecionar} inputMode="numeric" className={`${INPUT_CLASS} text-right tabular-nums`} />
@@ -109,10 +127,10 @@ export const SmtpEmpresa: React.FC<{ empresaId: number }> = ({ empresaId }) => {
               </div>
             </Campo>
             <Campo rotulo="Usuário" span={2}>
-              <input maxLength={255} autoComplete="off" value={f.usuario} onChange={(e) => alterar({ usuario: e.target.value })} onFocus={selecionar} className={INPUT_CLASS} />
+              <input id="smtp-usuario" maxLength={255} autoComplete="off" value={f.usuario} onChange={(e) => alterar({ usuario: e.target.value })} onFocus={selecionar} className={INPUT_CLASS} />
             </Campo>
             <Campo rotulo="Senha" span={2} dica="Não volta para a tela. Em branco mantém a gravada.">
-              <input type="password" maxLength={255} autoComplete="new-password" value={f.senha} onChange={(e) => alterar({ senha: e.target.value })} placeholder={editando?.tem_senha ? '•••••• (gravada)' : ''} className={INPUT_CLASS} />
+              <input id="smtp-senha" type="password" maxLength={255} autoComplete="new-password" value={f.senha} onChange={(e) => alterar({ senha: e.target.value })} placeholder={editando?.tem_senha ? '•••••• (gravada)' : ''} className={INPUT_CLASS} />
             </Campo>
             <Campo rotulo="Remetente" span={2} dica='Endereço que aparece no "De". Em branco: o usuário.'>
               <input maxLength={255} value={f.remetente} onChange={(e) => alterar({ remetente: e.target.value })} onFocus={selecionar} placeholder="Empresa <compras@empresa.com.br>" className={INPUT_CLASS} />
@@ -127,7 +145,7 @@ export const SmtpEmpresa: React.FC<{ empresaId: number }> = ({ empresaId }) => {
                 disabled={testando}
                 title="Testar conexão"
                 data-dica-desc="Conecta e autentica com os dados da tela, sem enviar e-mail"
-                className="inline-flex items-center gap-1.5 h-[34px] px-3 rounded-md text-xs font-medium text-stone-600 dark:text-stone-300 border border-stone-300 dark:border-stone-700 cursor-pointer hover:bg-stone-100 dark:hover:bg-stone-800 disabled:opacity-50 disabled:cursor-not-allowed"
+                className={BOTAO_CAMPO}
               >
                 <Plug className="w-3.5 h-3.5" />
                 {testando ? 'Testando…' : 'Testar conexão'}

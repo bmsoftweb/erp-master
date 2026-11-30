@@ -3,10 +3,10 @@ import { CadastroCrm } from './CadastroCrm';
 import { Campo, INPUT_CLASS } from './FormCrm';
 import { Toggle } from './Toggle';
 import { AvisoErro } from './AvisoErro';
-import { listar } from '../services/api';
+import { listar, meusModulos } from '../services/api';
 import { formatarDataHora, simNao } from '../utils/formato';
 import { NOME_PAPEL, ehSuper } from '../utils/menu';
-import type { Empresa, Grupo, Papel, Perfil, Usuario, UsuarioLista } from '../types';
+import type { Empresa, Grupo, Modulo, Papel, Perfil, Usuario, UsuarioLista } from '../types';
 
 const DICA_NIVEL: Record<Papel, string> = {
   super: 'Todos os grupos e empresas.',
@@ -25,9 +25,16 @@ interface Form {
   balcao: boolean;
   ativo: boolean;
   empresas: number[];
+  modulos: number[];
 }
 
 const nomeEmpresa = (e: Empresa) => e.nome_fantasia || e.razao_social;
+
+/** Módulos em ordem de árvore (pai e logo abaixo os filhos), com a profundidade de cada um */
+function porArvore(modulos: Modulo[], pai = 0, nivel = 0): [Modulo, number][] {
+  if (nivel > 10) return [];
+  return modulos.filter((m) => m.pai_id === pai && m.id !== pai).flatMap((m) => [[m, nivel] as [Modulo, number], ...porArvore(modulos, m.id, nivel + 1)]);
+}
 
 /** Usuários do ERP (sys_usuarios): o login do Master e dos módulos */
 export const Usuarios: React.FC<{ usuario: Usuario }> = ({ usuario }) => {
@@ -36,12 +43,14 @@ export const Usuarios: React.FC<{ usuario: Usuario }> = ({ usuario }) => {
   const [empresas, setEmpresas] = useState<Empresa[]>([]);
   const [perfis, setPerfis] = useState<Perfil[]>([]);
   const [grupos, setGrupos] = useState<Grupo[]>([]);
+  const [modulos, setModulos] = useState<Modulo[]>([]);
   const [erro, setErro] = useState<string | null>(null);
   useEffect(() => {
     const falhou = (err: Error) => setErro(`Não foi possível carregar as opções do formulário: ${err.message}`);
     listar<Empresa>('empresas').then(setEmpresas).catch(falhou);
     listar<Perfil>('perfis').then(setPerfis).catch(falhou);
     listar<Grupo>('grupos').then(setGrupos).catch(falhou);
+    meusModulos().then(setModulos).catch(falhou);
   }, []);
 
   // Empresa principal e liberadas só do grupo do usuário (o servidor também confere)
@@ -72,14 +81,14 @@ export const Usuarios: React.FC<{ usuario: Usuario }> = ({ usuario }) => {
       ]}
       novo={() => {
         const grupo_id = grupos.find((g) => g.ativo)?.id ?? null;
-        return { nome: '', login: '', senha: '', grupo_id, empresa_id: principalDe(grupo_id), perfil_id: null, nivel: 'user', balcao: false, ativo: true, empresas: [] };
+        return { nome: '', login: '', senha: '', grupo_id, empresa_id: principalDe(grupo_id), perfil_id: null, nivel: 'user', balcao: false, ativo: true, empresas: [], modulos: [] };
       }}
       doRegistro={(u) => {
         // Liberações antigas de empresas de outro grupo saem ao gravar (só com as empresas carregadas: sem elas,
         // o filtro apagaria todas as liberações)
         const ids = doGrupo(u.grupo_id).map((e) => e.id);
         const liberadas = empresas.length ? u.empresas.filter((e) => ids.includes(e)) : u.empresas;
-        return { nome: u.nome ?? '', login: u.login, senha: '', grupo_id: u.grupo_id, empresa_id: u.empresa_id, perfil_id: u.perfil_id, nivel: u.nivel, balcao: !!u.balcao, ativo: !!u.ativo, empresas: liberadas };
+        return { nome: u.nome ?? '', login: u.login, senha: '', grupo_id: u.grupo_id, empresa_id: u.empresa_id, perfil_id: u.perfil_id, nivel: u.nivel, balcao: !!u.balcao, ativo: !!u.ativo, empresas: liberadas, modulos: u.modulos ?? [] };
       }}
       campos={(f, alterar, editando) => (
         <>
@@ -164,6 +173,36 @@ export const Usuarios: React.FC<{ usuario: Usuario }> = ({ usuario }) => {
               ))}
               {doGrupo(f.grupo_id).length === 0 && <span className="text-xs text-stone-400">{f.grupo_id === null ? 'Escolha o grupo.' : 'Nenhuma empresa neste grupo.'}</span>}
             </div>
+          </Campo>
+          <Campo rotulo="Módulos liberados" span={4} dica="Módulos que o usuário vê na tela de Módulos. Nenhum marcado = todos. Liberar um módulo libera também os de dentro dele.">
+            {f.nivel === 'user' ? (
+              <div className="p-3 rounded-lg border border-stone-200 dark:border-stone-800">
+                {/* Em colunas, cada módulo com os de dentro logo abaixo (recuados) e sem quebrar entre colunas */}
+                <div className="columns-1 sm:columns-2 lg:columns-3 gap-2">
+                  {modulos.filter((m) => m.pai_id === 0).map((raiz) => (
+                    <div key={raiz.id} className="break-inside-avoid flex flex-col gap-2 pb-2">
+                      {[[raiz, 0] as [Modulo, number], ...porArvore(modulos, raiz.id, 1)].map(([m, nivel]) => (
+                        <div key={m.id} style={{ paddingLeft: nivel * 20 }}>
+                          <Toggle
+                            size="sm"
+                            checked={f.modulos.includes(m.id)}
+                            onChange={(v) => {
+                              // O módulo e todos os de dentro dele juntos
+                              const ids = [m.id, ...porArvore(modulos, m.id, 1).map(([x]) => x.id)];
+                              alterar({ modulos: v ? [...new Set([...f.modulos, ...ids])] : f.modulos.filter((x) => !ids.includes(x)) });
+                            }}
+                            label={m.descricao}
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+                {f.modulos.length === 0 && <span className="block text-xs text-stone-400">Nenhum marcado: o usuário vê todos os módulos.</span>}
+              </div>
+            ) : (
+              <span className="block text-xs text-stone-400 py-2">{NOME_PAPEL[f.nivel]} vê todos os módulos.</span>
+            )}
           </Campo>
         </>
       )}

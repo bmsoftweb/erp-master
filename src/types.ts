@@ -72,6 +72,8 @@ export interface UsuarioLista {
   ultimo_acesso: string | null;
   /** Empresas liberadas (sys_usuarios_empresas) */
   empresas: number[];
+  /** Módulos liberados ao operador (sys_usuarios_modulos); vazio = todos */
+  modulos: number[];
 }
 
 /** sys_modulos */

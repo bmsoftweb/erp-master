@@ -82,7 +82,9 @@ bm-estoque (ERP BMsoft): só tabelas `sys_*`.
 - `sys_usuarios.nivel` (enum): **super** = tudo, todos os grupos; **admin** = só do próprio grupo (`doGrupo()` no
   servidor filtra as listas): grupo e empresas só vê (`somenteLeitura` no CadastroCrm; gravar grupo, empresa e perfil
   é só do super), e cadastra os usuários do grupo (sem ver nem criar super); Perfis (sem grupo, valem para todos) é
-  tela só do super; **user** = só a tela de Módulos, sem o menu lateral (todos os módulos, ainda sem filtro por usuário).
+  tela só do super; **user** = só a tela de Módulos, sem o menu lateral, com os módulos liberados no cadastro dele
+  (`sys_usuarios_modulos`, script `../extras/2026-11-29_usuarios_modulos.sql`; nenhum = todos; liberar um módulo libera
+  os filhos, e os pais aparecem para chegar até eles; super e admin veem todos).
 - Nenhuma API devolve senha ou hash. No cadastro de usuário, senha em branco: na inclusão, definida no primeiro
   acesso; na edição, não altera.
 - `sys_usuarios.config` (JSON) guarda as configurações do usuário para todos os módulos; o Master ainda não lê nem

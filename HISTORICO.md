@@ -2,6 +2,12 @@
 
 Mais recente primeiro. PATCH a cada envio ao GitHub; MAJOR/MINOR só quando pedido.
 
+## 0.1.11 — 2026-11-29
+
+- Usuários: campo "Módulos liberados" (operador), com toggles em árvore; nenhum marcado = vê todos. Grava em `sys_usuarios_modulos` (script `erp-master/extras/2026-11-29_usuarios_modulos.sql`); super e admin continuam vendo todos.
+- Módulos: o operador vê só os liberados, mais os pais para chegar até eles, e o link de abertura respeita a liberação. Sem a tabela, tudo segue como antes.
+- Empresa › E-mail (SMTP): botão "Gmail" preenche `smtp.gmail.com`, porta 587 e TLS e leva o foco ao usuário (ou à senha).
+
 ## 0.1.10 — 2026-11-29
 
 - PAF-NFC-e (Ato DIAT 54/2026, Requisito VI, I): a data da última atualização (`sys_paf.atualizado_em`) só muda quando a versão do PAF muda; editar os outros dados da desenvolvedora não mexe nela.
