@@ -17,6 +17,8 @@ bm-estoque (ERP BMsoft): só tabelas `sys_*`.
   `master_listas` (o resto do JSON é do Romaneio e do estoque).
 - Empresas não tem item no menu: abre pela ação "Empresas" da lista de Grupos, sempre filtrada pelo grupo (sem
   desfiltrar; "← Grupos" ou o menu voltam).
+- Edição do grupo (toggle "Edição Lite" em Grupos, só o super): `sys_grupos.config.edicao = 'lite'`; sem a chave, é Pro. Grupo Lite usa o
+  erp-all-in-one: o login do Master (menos super), vendas, compras, estoque, financ, CRM e B2B recusa. PDV e os emissores (nfe, nfs, bancos) aceitam.
 - Configurações (`sys_grupos.config`, uma aba por módulo) também não tem item no menu: abre pela ação "Configurações"
   da lista de Grupos, sempre de um grupo. A aba Pesquisas (campos extras das pesquisas do erp-vendas e da de
   fornecedores do erp-compras, `ven_pesquisa_campos`) é só do super. O catálogo e o SQL das pesquisas ficam em

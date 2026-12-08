@@ -2,6 +2,10 @@
 
 Mais recente primeiro. PATCH a cada envio ao GitHub; MAJOR/MINOR só quando pedido.
 
+## 0.1.14 — 2026-12-07
+
+- Grupos: campo "Edição Lite" (só o super), gravado em `sys_grupos.config.edicao`. O grupo marcado usa o BM-ERP Lite (erp-all-in-one): os usuários dele não entram no Master nem em Vendas, Compras, Estoque, Financeiro, CRM e B2B; o PDV e os emissores continuam aceitando.
+
 ## 0.1.13 — 2026-11-30
 
 - Abas de módulo: app pedido por um módulo sem cadastro em Módulos (erp-nfe, erp-nfs) abre numa aba com o título enviado e o ícone de nota fiscal; clicar de novo só passa para ela.

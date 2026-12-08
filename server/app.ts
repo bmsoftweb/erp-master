@@ -3,7 +3,7 @@ import express, { NextFunction, Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
 import nodemailer from 'nodemailer';
-import type { ResultSetHeader, RowDataPacket } from 'mysql2';
+import mysql, { type ResultSetHeader, type RowDataPacket } from 'mysql2';
 import { pool } from './db.js';
 import { emitirToken, lerToken } from './sessao.js';
 import { carregarPfx } from './certificado.js';
@@ -77,6 +77,8 @@ const usuarioErp = (u: Linha): UsuarioSessao => ({
   grupo_id: Number(u.grupo_id),
 });
 const COLUNAS_SESSAO = 'id, login, nome, nivel, grupo_id';
+/** Edição do grupo (g) em sys_grupos.config: 'lite' = usa o BM-ERP Lite (erp-all-in-one) e não entra no Master nem nos módulos (menos o PDV, que é opcional no Lite) */
+const EDICAO = "JSON_UNQUOTE(JSON_EXTRACT(IF(JSON_VALID(g.config), g.config, '{}'), '$.edicao'))";
 
 const ehBcrypt = (hash: string) => /^\$2[aby]\$/.test(hash);
 
@@ -163,7 +165,7 @@ export function createApp() {
       const login = texto(req.body?.login, 'Usuário', 100, true);
       const senha = typeof req.body?.senha === 'string' ? req.body.senha : '';
 
-      const [rows] = await pool.query<Linha[]>(`SELECT ${COLUNAS_SESSAO}, senha_hash FROM sys_usuarios WHERE ativo = 1 AND LOWER(TRIM(login)) = ? LIMIT 1`, [login.toLowerCase()]);
+      const [rows] = await pool.query<Linha[]>(`SELECT ${COLUNAS_SESSAO}, senha_hash, (SELECT ${EDICAO} FROM sys_grupos g WHERE g.id = grupo_id) AS edicao FROM sys_usuarios WHERE ativo = 1 AND LOWER(TRIM(login)) = ? LIMIT 1`, [login.toLowerCase()]);
       const u = rows[0];
       if (!u) throw new ErroApi(401, `O usuário "${login}" não foi localizado ou está inativo.`);
 
@@ -175,6 +177,7 @@ export function createApp() {
         if (!(await senhaConfere(senha, gravada))) throw new ErroApi(401, 'Usuário/senha inválido(s).');
         if (!ehBcrypt(gravada)) await pool.query('UPDATE sys_usuarios SET senha_hash = ? WHERE id = ?', [await bcrypt.hash(senha, 10), u.id]);
       }
+      if (u.edicao === 'lite' && u.nivel !== 'super') throw new ErroApi(403, 'Sua empresa usa o BM-ERP Lite: entre por ele.');
       await pool.query('UPDATE sys_usuarios SET ultimo_acesso = NOW() WHERE id = ?', [u.id]).catch(() => undefined);
 
       return { token: emitirToken(Number(u.id), String(u.login), senha), usuario: usuarioErp(u) };
@@ -319,10 +322,15 @@ export function createApp() {
     '/api/grupos',
     rota(async (_req, res) => {
       const f = doGrupo(res, 'g.id');
-      return (await pool.query<Linha[]>(`SELECT g.id, g.nome, g.ativo, (SELECT COUNT(*) FROM sys_empresas e WHERE e.grupo_id = g.id) AS empresas FROM sys_grupos g WHERE ${f.sql} ORDER BY g.nome`, f.params))[0];
+      return (await pool.query<Linha[]>(`SELECT g.id, g.nome, g.ativo, COALESCE(${EDICAO} = 'lite', 0) AS lite, (SELECT COUNT(*) FROM sys_empresas e WHERE e.grupo_id = g.id) AS empresas FROM sys_grupos g WHERE ${f.sql} ORDER BY g.nome`, f.params))[0];
     }),
   );
-  gravacao('grupos', 'sys_grupos', (b) => ({ nome: texto(b.nome, 'Nome do grupo', 100, true), ativo: flag(b.ativo) }));
+  gravacao('grupos', 'sys_grupos', (b) => ({
+    nome: texto(b.nome, 'Nome do grupo', 100, true),
+    ativo: flag(b.ativo),
+    // Só a chave edicao do JSON: o resto da configuração do grupo fica como está
+    ...('lite' in b && { config: mysql.raw(flag(b.lite) ? "JSON_SET(IF(JSON_VALID(config), config, '{}'), '$.edicao', 'lite')" : "IF(JSON_VALID(config), JSON_REMOVE(config, '$.edicao'), config)") }),
+  }));
   inativar('grupos', 'sys_grupos');
 
   // ---------- Configurações dos módulos por grupo (sys_grupos.config, JSON com uma chave por módulo) ----------

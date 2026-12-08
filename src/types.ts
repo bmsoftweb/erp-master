@@ -15,6 +15,8 @@ export interface Grupo {
   id: number;
   nome: string;
   ativo: number;
+  /** 1 = usa o BM-ERP Lite: os usuários não entram no Master nem nos módulos (menos o PDV) */
+  lite: number;
   /** Quantidade de empresas do grupo */
   empresas: number;
 }

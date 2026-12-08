@@ -11,6 +11,7 @@ import type { Grupo, Usuario } from '../types';
 interface Form {
   nome: string;
   ativo: boolean;
+  lite: boolean;
 }
 
 /** Grupos de empresas (sys_grupos) */
@@ -34,10 +35,11 @@ export const Grupos: React.FC<{ usuario: Usuario; onEmpresas: (g: Grupo) => void
       { key: 'id', label: 'ID', alinhar: 'numero', largura: 70 },
       { key: 'nome', label: 'Nome', largura: 320 },
       { key: 'empresas', label: 'Empresas', alinhar: 'numero', largura: 100 },
+      { key: 'lite', label: 'Edição', alinhar: 'centro', largura: 80, render: (g) => (Number(g.lite) ? 'Lite' : 'Pro') },
       { key: 'ativo', label: 'Ativo', alinhar: 'centro', largura: 80, render: (g) => simNao(g.ativo) },
     ]}
-    novo={() => ({ nome: '', ativo: true })}
-    doRegistro={(g) => ({ nome: g.nome, ativo: !!g.ativo })}
+    novo={() => ({ nome: '', ativo: true, lite: false })}
+    doRegistro={(g) => ({ nome: g.nome, ativo: !!g.ativo, lite: !!Number(g.lite) })}
     campos={(f, alterar) => (
       <>
         <Campo rotulo="Nome do grupo" span={2}>
@@ -46,6 +48,11 @@ export const Grupos: React.FC<{ usuario: Usuario; onEmpresas: (g: Grupo) => void
         <Campo rotulo="Ativo">
           <div className="h-[34px] flex items-center">
             <Toggle checked={f.ativo} onChange={(v) => alterar({ ativo: v })} />
+          </div>
+        </Campo>
+        <Campo rotulo="Edição Lite" dica="Os usuários do grupo entram só no BM-ERP Lite: o Master e os módulos do Pro recusam o login (menos o PDV)">
+          <div className="h-[34px] flex items-center">
+            <Toggle checked={f.lite} onChange={(v) => alterar({ lite: v })} />
           </div>
         </Campo>
       </>
