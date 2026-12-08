@@ -46,6 +46,11 @@ bm-estoque (ERP BMsoft): só tabelas `sys_*`.
   texto (os módulos autenticam com ela), nunca volta para a tela; em branco mantém a gravada. "Testar conexão" usa o
   que está na tela. Lista e formulário pelo `CadastroCrm` embutido; excluir apaga. Mesmas permissões do certificado.
   A leitura de respostas por IMAP (pesquisa de satisfação, ainda não portada do bm-crm) vai pedir `imap_host`/`imap_porta`.
+  Aba Módulos (`ModulosEmpresa.tsx`, só o super): módulos que a empresa pode usar, em `sys_empresas_modulos` (script
+  `../extras/2026-12-08_empresas_modulos.sql`; nenhum = todos; o super entra em todos). O lançador esconde os outros e
+  cada módulo recusa o acesso direto (login, `/api/entrar` e sessão aberta, em até 1 min) pelo `server/moduloLiberado.ts`
+  dele, que também confere o `sys_usuarios_modulos` do operador. O arquivo se repete (muda a `SIGLA`) em vendas, compras,
+  estoque, financ, producao, pdv-admin, crm e b2b/admin: mudou a regra, mude em todos e no `modulosDoUsuario`.
   Aba Caixas (PDV) (`CaixasEmpresa.tsx`): os computadores do erp-pdv da empresa em `pdv_caixas` (SQL em
   `erp-pdv/code/extras/2026-11-20_pdv_caixas.sql`), com número sequencial, usuário opcional e token `NNNN-NNNN`. O
   token é digitado uma vez no login do PDV ("Registrar"); o erp-pdv só confere (`server/caixas.ts` de lá), quem
@@ -86,7 +91,7 @@ bm-estoque (ERP BMsoft): só tabelas `sys_*`.
   é só do super), e cadastra os usuários do grupo (sem ver nem criar super); Perfis (sem grupo, valem para todos) é
   tela só do super; **user** = só a tela de Módulos, sem o menu lateral, com os módulos liberados no cadastro dele
   (`sys_usuarios_modulos`, script `../extras/2026-11-29_usuarios_modulos.sql`; nenhum = todos; liberar um módulo libera
-  os filhos, e os pais aparecem para chegar até eles; super e admin veem todos).
+  os filhos, e os pais aparecem para chegar até eles; o admin vê todos os da empresa e o super, todos).
 - Nenhuma API devolve senha ou hash. No cadastro de usuário, senha em branco: na inclusão, definida no primeiro
   acesso; na edição, não altera.
 - `sys_usuarios.config` (JSON) guarda as configurações do usuário para todos os módulos; o Master ainda não lê nem

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { CadastroCrm } from './CadastroCrm';
 import { Campo, INPUT_CLASS } from './FormCrm';
+import { EscolhaModulos } from './EscolhaModulos';
 import { Toggle } from './Toggle';
 import { AvisoErro } from './AvisoErro';
 import { listar, meusModulos } from '../services/api';
@@ -29,12 +30,6 @@ interface Form {
 }
 
 const nomeEmpresa = (e: Empresa) => e.nome_fantasia || e.razao_social;
-
-/** Módulos em ordem de árvore (pai e logo abaixo os filhos), com a profundidade de cada um */
-function porArvore(modulos: Modulo[], pai = 0, nivel = 0): [Modulo, number][] {
-  if (nivel > 10) return [];
-  return modulos.filter((m) => m.pai_id === pai && m.id !== pai).flatMap((m) => [[m, nivel] as [Modulo, number], ...porArvore(modulos, m.id, nivel + 1)]);
-}
 
 /** Usuários do ERP (sys_usuarios): o login do Master e dos módulos */
 export const Usuarios: React.FC<{ usuario: Usuario }> = ({ usuario }) => {
@@ -174,34 +169,11 @@ export const Usuarios: React.FC<{ usuario: Usuario }> = ({ usuario }) => {
               {doGrupo(f.grupo_id).length === 0 && <span className="text-xs text-stone-400">{f.grupo_id === null ? 'Escolha o grupo.' : 'Nenhuma empresa neste grupo.'}</span>}
             </div>
           </Campo>
-          <Campo rotulo="Módulos liberados" span={4} dica="Módulos que o usuário vê na tela de Módulos. Nenhum marcado = todos. Liberar um módulo libera também os de dentro dele.">
+          <Campo rotulo="Módulos liberados" span={4} dica="Módulos que o usuário pode abrir, entre os liberados para a empresa. Nenhum marcado = todos. Liberar um módulo libera também os de dentro dele.">
             {f.nivel === 'user' ? (
-              <div className="p-3 rounded-lg border border-stone-200 dark:border-stone-800">
-                {/* Em colunas, cada módulo com os de dentro logo abaixo (recuados) e sem quebrar entre colunas */}
-                <div className="columns-1 sm:columns-2 lg:columns-3 gap-2">
-                  {modulos.filter((m) => m.pai_id === 0).map((raiz) => (
-                    <div key={raiz.id} className="break-inside-avoid flex flex-col gap-2 pb-2">
-                      {[[raiz, 0] as [Modulo, number], ...porArvore(modulos, raiz.id, 1)].map(([m, nivel]) => (
-                        <div key={m.id} style={{ paddingLeft: nivel * 20 }}>
-                          <Toggle
-                            size="sm"
-                            checked={f.modulos.includes(m.id)}
-                            onChange={(v) => {
-                              // O módulo e todos os de dentro dele juntos
-                              const ids = [m.id, ...porArvore(modulos, m.id, 1).map(([x]) => x.id)];
-                              alterar({ modulos: v ? [...new Set([...f.modulos, ...ids])] : f.modulos.filter((x) => !ids.includes(x)) });
-                            }}
-                            label={m.descricao}
-                          />
-                        </div>
-                      ))}
-                    </div>
-                  ))}
-                </div>
-                {f.modulos.length === 0 && <span className="block text-xs text-stone-400">Nenhum marcado: o usuário vê todos os módulos.</span>}
-              </div>
+              <EscolhaModulos modulos={modulos} marcados={f.modulos} onChange={(modulos) => alterar({ modulos })} vazio="Nenhum marcado: o usuário vê todos os módulos da empresa." />
             ) : (
-              <span className="block text-xs text-stone-400 py-2">{NOME_PAPEL[f.nivel]} vê todos os módulos.</span>
+              <span className="block text-xs text-stone-400 py-2">{NOME_PAPEL[f.nivel]} vê todos os módulos{f.nivel === 'admin' && ' da empresa'}.</span>
             )}
           </Campo>
         </>

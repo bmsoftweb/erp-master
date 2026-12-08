@@ -255,6 +255,9 @@ export async function gravarConfigLista(chave: string, valor: unknown) {
 
 // ---------- Módulos ----------
 /** Árvore de módulos que o usuário acessa (pai_id 0 = raiz) */
+/** Módulos liberados para a empresa (sys_empresas_modulos, só o super); vazio = todos */
+export const lerModulosEmpresa = (empresaId: number) => get<number[]>(`/api/empresas/${empresaId}/modulos`);
+export const salvarModulosEmpresa = (empresaId: number, modulos: number[]) => chamar<void>('PUT', `/api/empresas/${empresaId}/modulos`, { modulos });
 export const meusModulos = () => get<Modulo[]>('/api/modulos');
 /** Endereço de acesso a um módulo, montado no servidor. volta:o módulo volta para este endereço do Master (com ?erro=) se não conseguir entrar; tema: o modo do Master */
 export const linkModulo = (id: number) =>

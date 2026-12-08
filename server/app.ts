@@ -124,15 +124,35 @@ async function liberados(usuarioId: number): Promise<number[]> {
   }
 }
 
+/** Módulos liberados de cada empresa do usuário (sys_empresas_modulos); empresa sem nenhum = todos. Sem a tabela (script extras/2026-12-08_empresas_modulos.sql), todos */
+async function liberadosEmpresas(usuarioId: number): Promise<number[][]> {
+  try {
+    // Empresas do usuário: as liberadas; sem nenhuma, a principal (como no login dos módulos)
+    const [l] = await pool.query<Linha[]>(
+      `SELECT e.id, GROUP_CONCAT(em.modulo_id) AS modulos
+         FROM sys_usuarios u
+         JOIN sys_empresas e ON e.ativo = 1 AND (EXISTS (SELECT 1 FROM sys_usuarios_empresas ue WHERE ue.usuario_id = u.id AND ue.empresa_id = e.id)
+              OR (e.id = u.empresa_id AND NOT EXISTS (SELECT 1 FROM sys_usuarios_empresas ue WHERE ue.usuario_id = u.id)))
+         LEFT JOIN sys_empresas_modulos em ON em.empresa_id = e.id
+        WHERE u.id = ? GROUP BY e.id`,
+      [usuarioId],
+    );
+    return l.map((x) => (x.modulos ? String(x.modulos).split(',').map(Number) : []));
+  } catch (err) {
+    if ((err as { code?: string }).code === 'ER_NO_SUCH_TABLE') return [];
+    throw err;
+  }
+}
+
 /**
- * Módulos do lançador. Super e admin: todos. Operador (user): os liberados no cadastro dele, com os filhos de cada um
- * e os pais (para chegar até eles); sem nenhum liberado, todos (como antes da sys_usuarios_modulos).
+ * Módulos do lançador. Super: todos. Admin: os liberados para alguma das empresas dele. Operador (user): desses, os
+ * liberados no cadastro dele. Liberar um módulo traz os filhos dele e os pais (para chegar até eles); lista vazia =
+ * todos. Só esconde: quem recusa o acesso pelo endereço é cada módulo (server/moduloLiberado.ts), com a mesma regra.
  */
 async function modulosDoUsuario(res: Response): Promise<Linha[]> {
   const [todos] = await pool.query<Linha[]>('SELECT id, empresa_id, pai_id, sigla, descricao, descricao_detalhada, url, obs FROM sys_modulos ORDER BY pai_id, id');
   const eu = usuarioAtual(res);
-  const lib = eu.role === 'user' ? await liberados(eu.id) : [];
-  if (!lib.length) return todos;
+  if (eu.role === 'super') return todos;
   const pai = new Map(todos.map((m) => [Number(m.id), Number(m.pai_id)]));
   // Corrente do módulo até a raiz (limite contra ciclo no cadastro)
   const corrente = (id: number) => {
@@ -140,13 +160,22 @@ async function modulosDoUsuario(res: Response): Promise<Linha[]> {
     for (let i = id; i && c.length < 20; i = pai.get(i) ?? 0) c.push(i);
     return c;
   };
-  const visiveis = new Set<number>();
-  for (const m of todos) {
-    const c = corrente(Number(m.id));
-    if (c.some((x) => lib.includes(x))) c.forEach((x) => visiveis.add(x));
-  }
-  return todos.filter((m) => visiveis.has(Number(m.id)));
+  const filtrar = (lista: Linha[], lib: number[]) => {
+    if (!lib.length) return lista;
+    const visiveis = new Set<number>();
+    for (const m of lista) {
+      const c = corrente(Number(m.id));
+      if (c.some((x) => lib.includes(x))) c.forEach((x) => visiveis.add(x));
+    }
+    return lista.filter((m) => visiveis.has(Number(m.id)));
+  };
+  const empresas = await liberadosEmpresas(eu.id);
+  // Uma empresa sem restrição já libera todos
+  const daEmpresa = filtrar(todos, empresas.some((l) => !l.length) ? [] : empresas.flat());
+  return filtrar(daEmpresa, eu.role === 'user' ? await liberados(eu.id) : []);
 }
+
+const FALTA_EMPRESAS_MODULOS = 'Falta criar a tabela dos módulos por empresa: rode o script extras/2026-12-08_empresas_modulos.sql.';
 
 /** App Express com todas as rotas /api. Local: server.ts adiciona o Vite e o listen; Vercel: api/index.ts */
 export function createApp() {
@@ -693,6 +722,46 @@ export function createApp() {
   });
   inativar('empresas', 'sys_empresas');
 
+  // Módulos que a empresa pode usar (sys_empresas_modulos; nenhum = todos): só o super vê e grava
+  app.get(
+    '/api/empresas/:id/modulos',
+    rota(async (req, res) => {
+      exigirSuper(res);
+      try {
+        const [l] = await pool.query<Linha[]>('SELECT modulo_id FROM sys_empresas_modulos WHERE empresa_id = ?', [id(req.params.id)]);
+        return l.map((x) => Number(x.modulo_id));
+      } catch (err) {
+        if ((err as { code?: string }).code === 'ER_NO_SUCH_TABLE') throw new ErroApi(400, FALTA_EMPRESAS_MODULOS);
+        throw err;
+      }
+    }),
+  );
+  app.put(
+    '/api/empresas/:id/modulos',
+    rota(async (req, res) => {
+      exigirSuper(res);
+      const empresaId = id(req.params.id);
+      // Sem a lista, recusa: gravar vazio liberaria todos
+      if (!Array.isArray(req.body?.modulos)) throw new ErroApi(400, 'Informe os módulos da empresa.');
+      const modulos = [...new Set((req.body.modulos as unknown[]).map((m) => id(m, 'Módulo')))];
+      const conn = await pool.getConnection();
+      try {
+        await conn.beginTransaction();
+        await conn.query('DELETE FROM sys_empresas_modulos WHERE empresa_id = ?', [empresaId]);
+        if (modulos.length) await conn.query('INSERT INTO sys_empresas_modulos (empresa_id, modulo_id) VALUES ?', [modulos.map((m) => [empresaId, m])]);
+        await conn.commit();
+      } catch (err) {
+        await conn.rollback();
+        const { code } = err as { code?: string };
+        if (code === 'ER_NO_SUCH_TABLE') throw new ErroApi(400, FALTA_EMPRESAS_MODULOS);
+        if (code === 'ER_NO_REFERENCED_ROW_2') throw new ErroApi(400, 'Empresa ou módulo não encontrado.');
+        throw err;
+      } finally {
+        conn.release();
+      }
+    }),
+  );
+
   // ---------- Certificados digitais A1 da empresa (super: qualquer empresa; admin: só as do grupo dele) ----------
   // Um por empresa em sys_empresas_certificados, lido pelo erp-nfe e pelo erp-nfs (senha em texto, como eles esperam;
   // só o Master grava). Nenhuma rota devolve o arquivo nem a senha. server/certificado.ts é cópia idêntica do erp-nfe.
@@ -1085,7 +1154,7 @@ export function createApp() {
            FROM sys_usuarios u LEFT JOIN sys_grupos g ON g.id = u.grupo_id LEFT JOIN sys_empresas e ON e.id = u.empresa_id
            LEFT JOIN sys_perfis p ON p.id = u.perfil_id
           WHERE ${f.sql}
-          ORDER BY u.login`,
+          ORDER BY grupo_nome, empresa_nome, u.login`,
         f.params,
       );
       // Módulos liberados (sys_usuarios_modulos; sem a tabela, nenhum = todos)

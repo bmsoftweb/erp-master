@@ -1,6 +1,6 @@
 import {
-  BarChart3, ClipboardList, FileText, Globe, Handshake, LayoutDashboard, LayoutGrid, Package, Settings, ShoppingBag, ShoppingCart,
-  Store, Users, type LucideIcon,
+  BarChart3, ClipboardList, Factory, FileText, Globe, Handshake, LayoutDashboard, LayoutGrid, Package, Settings, ShoppingBag, ShoppingCart,
+  MonitorCog, Store, Users, type LucideIcon,
 } from 'lucide-react';
 
 /** Ícone e cor de cada app BMsoft: o mesmo no logo do app, no card de Módulos e na aba do Master */
@@ -21,12 +21,16 @@ const v = (Icone: LucideIcon, cor: string): VisualApp => ({ Icone, fundo: `bg-${
 // bg-violet-600 text-violet-600 dark:text-violet-400 bg-sky-600 text-sky-600 dark:text-sky-400
 // bg-slate-600 text-slate-600 dark:text-slate-400 bg-teal-600 text-teal-600 dark:text-teal-400
 // bg-indigo-600 text-indigo-600 dark:text-indigo-400 bg-stone-500 text-stone-500 dark:text-stone-400
-// bg-fuchsia-600 text-fuchsia-600 dark:text-fuchsia-400
+// bg-fuchsia-600 text-fuchsia-600 dark:text-fuchsia-400 bg-violet-400 text-violet-400 dark:text-violet-300
+// bg-lime-600 text-lime-600 dark:text-lime-400
 
 export const VISUAL_MASTER = v(LayoutGrid, 'blue');
 
 // Pela sigla do sys_modulos (parte dela): a primeira que bater vale
 const POR_SIGLA: [string[], VisualApp][] = [
+  // PDV - Admin (erp-pdv-admin): lavanda pastel, a paleta do módulo
+  [['PDVA'], { Icone: MonitorCog, fundo: 'bg-violet-400', texto: 'text-violet-400 dark:text-violet-300' }],
+  [['PCP'], v(Factory, 'lime')], // erp-producao
   [['EST', 'PROD'], v(Package, 'emerald')],
   [['FIN', 'FAT'], v(BarChart3, 'amber')],
   [['VEN'], v(ShoppingCart, 'orange')],

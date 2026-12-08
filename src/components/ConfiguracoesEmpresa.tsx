@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, FileKey2, Images, Mail, Monitor, ShieldCheck, Trash2 } from 'lucide-react';
+import { ArrowLeft, FileKey2, Images, LayoutGrid, Mail, Monitor, ShieldCheck, Trash2 } from 'lucide-react';
 import { CaixasEmpresa } from './CaixasEmpresa';
 import { SmtpEmpresa } from './SmtpEmpresa';
+import { ModulosEmpresa } from './ModulosEmpresa';
 import { ImagensPdvEmpresa } from './ImagensPdvEmpresa';
 import { Tela, Cartao, Carregando } from './Tela';
 import { FormCrm, Campo, INPUT_CLASS, HINT_CLASS } from './FormCrm';
@@ -11,13 +12,15 @@ import { abaClasse, abaTexto } from './BarraAbas';
 import { gravarCertificado, lerCertificado, removerCertificado, type Certificado } from '../services/api';
 import { formatarCnpj } from '../utils/cnpj';
 import { formatarDataHora } from '../utils/formato';
-import type { Empresa } from '../types';
+import { ehSuper } from '../utils/menu';
+import type { Empresa, Usuario } from '../types';
 
 /**
  * Configurações de uma empresa: abre pela ação "Configurações" da lista de Empresas. Uma aba por assunto.
  * Certificados: o A1 (.pfx) da empresa (sys_empresas_certificados), usado pelo erp-nfe (NF-e/NFC-e) e pelo erp-nfs
  * (NFS-e). Só o Master grava.
  * E-mail (SMTP): o servidor de envio da empresa (sys_empresas_smtp), lido pelo erp-nfe e pelo erp-compras (SmtpEmpresa).
+ * Módulos (só o super): os módulos do ERP que a empresa pode usar (sys_empresas_modulos, ModulosEmpresa).
  * Caixas (PDV): os computadores do erp-pdv desta empresa e o token de registro de cada um (CaixasEmpresa).
  * Imagens do caixa e da tela do cliente: vitrines de promoções e datas comemorativas do PDV (ImagensPdvEmpresa).
  */
@@ -60,11 +63,12 @@ const ABAS = [
   ['certificados', ShieldCheck, 'Certificados'],
   ['smtp', Mail, 'E-mail (SMTP)'],
   ['caixas', Monitor, 'Caixas (PDV)'],
+  ['modulos', LayoutGrid, 'Módulos'],
   ['imagens', Images, 'Imagens do caixa'],
   ['imagensCliente', Images, 'Imagens da tela do cliente'],
 ] as const;
 
-export const ConfiguracoesEmpresa: React.FC<{ empresa: Empresa; onVoltar: () => void }> = ({ empresa, onVoltar }) => {
+export const ConfiguracoesEmpresa: React.FC<{ usuario: Usuario; empresa: Empresa; onVoltar: () => void }> = ({ usuario, empresa, onVoltar }) => {
   const [aba, setAba] = useState<(typeof ABAS)[number][0]>('certificados');
   // undefined = carregando; null = sem certificado
   const [certificado, setCertificado] = useState<Certificado | null | undefined>(undefined);
@@ -118,7 +122,7 @@ export const ConfiguracoesEmpresa: React.FC<{ empresa: Empresa; onVoltar: () => 
       }
     >
       <div className="flex shrink-0 bg-stone-100 dark:bg-stone-950 border-b border-stone-200 dark:border-stone-800">
-        {ABAS.map(([chave, Icone, nome]) => (
+        {ABAS.filter(([chave]) => chave !== 'modulos' || ehSuper(usuario)).map(([chave, Icone, nome]) => (
           <div key={chave} className={abaClasse(aba === chave) + ' px-4'}>
             <span className={abaTexto(aba === chave)} onClick={() => setAba(chave)}>
               <Icone className="w-3.5 h-3.5" />
@@ -132,6 +136,8 @@ export const ConfiguracoesEmpresa: React.FC<{ empresa: Empresa; onVoltar: () => 
         <ImagensPdvEmpresa key={aba} empresaId={empresa.id} tela={aba === 'imagens' ? 'caixa' : 'cliente'} />
       ) : aba === 'smtp' ? (
         <SmtpEmpresa empresaId={empresa.id} />
+      ) : aba === 'modulos' ? (
+        <ModulosEmpresa empresaId={empresa.id} />
       ) : aba === 'caixas' ? (
         <CaixasEmpresa empresaId={empresa.id} />
       ) : (

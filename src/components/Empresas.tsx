@@ -33,7 +33,7 @@ export const Empresas: React.FC<{ usuario: Usuario; grupo: Grupo; onVoltar: () =
     <input maxLength={max} value={f[k] ?? ''} onChange={(e) => alterar({ [k]: e.target.value })} className={INPUT_CLASS} {...extra} />
   );
 
-  if (configurando) return <ConfiguracoesEmpresa empresa={configurando} onVoltar={() => setConfigurando(null)} />;
+  if (configurando) return <ConfiguracoesEmpresa usuario={usuario} empresa={configurando} onVoltar={() => setConfigurando(null)} />;
 
   return (
     <>

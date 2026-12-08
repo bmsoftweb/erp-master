@@ -2,6 +2,13 @@
 
 Mais recente primeiro. PATCH a cada envio ao GitHub; MAJOR/MINOR só quando pedido.
 
+## 0.1.15 — 2026-12-08
+
+- Configurações da empresa: aba "Módulos" (só o super) com os módulos que a empresa pode usar (`sys_empresas_modulos`; nenhum marcado = todos). Os outros somem da tela de Módulos e cada módulo recusa o acesso, mesmo pelo endereço direto.
+- Usuários: a lista abre na ordem de grupo, empresa principal e login.
+- Módulos: ícone e cor do PCP (erp-producao), `Factory` em verde-limão.
+- Configurações › Pesquisas, produtos: a coluna Disponível não soma mais as localizações virtuais (avarias) nem as de terceiros.
+
 ## 0.1.14 — 2026-12-07
 
 - Grupos: campo "Edição Lite" (só o super), gravado em `sys_grupos.config.edicao`. O grupo marcado usa o BM-ERP Lite (erp-all-in-one): os usuários dele não entram no Master nem em Vendas, Compras, Estoque, Financeiro, CRM e B2B; o PDV e os emissores continuam aceitando.
