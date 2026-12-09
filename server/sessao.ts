@@ -1,7 +1,9 @@
 import crypto from 'crypto';
 
 /**
- * Sessão sem estado (padrão crmWeb): token "usuarioId.expiracao.credencial.assinatura", assinado com HMAC-SHA256.
+ * Sessão sem estado (padrão crmWeb): token "usuarioId@banco.expiracao.credencial.assinatura", assinado com HMAC-SHA256.
+ *
+ * "banco" = banco do ERP do usuário (server/banco.ts): o mesmo id existe em cada banco. Token sem ele (anterior) = padrão.
  *
  * "credencial" = e-mail:senha cifrados com AES-256-GCM (chave derivada do SESSION_SECRET). Só existe porque os
  * sistemas de destino dos módulos recebem `user=base64(email:senha)`; o servidor a decifra para montar o link e
@@ -29,20 +31,21 @@ function decifrar(cifrado: string): string {
   return Buffer.concat([d.update(b.subarray(28)), d.final()]).toString('utf8');
 }
 
-export function emitirToken(usuarioId: number, email: string, senha: string): string {
-  const dados = `${usuarioId}.${Date.now() + VALIDADE_MS}.${cifrar(`${email}:${senha}`)}`;
+export function emitirToken(usuarioId: number, banco: string, email: string, senha: string): string {
+  const dados = `${usuarioId}@${banco}.${Date.now() + VALIDADE_MS}.${cifrar(`${email}:${senha}`)}`;
   return `${dados}.${assinar(dados)}`;
 }
 
-/** Id do usuário e credencial do token, ou null se inválido/expirado */
-export function lerToken(token: string): { usuarioId: number; credencial: string } | null {
+/** Id do usuário, banco e credencial do token, ou null se inválido/expirado */
+export function lerToken(token: string): { usuarioId: number; banco?: string; credencial: string } | null {
   const [id, exp, cred, assinatura] = String(token || '').split('.');
   if (!id || !exp || !cred || !assinatura) return null;
   const esperada = assinar(`${id}.${exp}.${cred}`);
   if (esperada.length !== assinatura.length || !crypto.timingSafeEqual(Buffer.from(esperada), Buffer.from(assinatura))) return null;
   if (Number(exp) < Date.now()) return null;
   try {
-    return { usuarioId: Number(id), credencial: decifrar(cred) };
+    const [usuarioId, banco] = id.split('@');
+    return { usuarioId: Number(usuarioId), banco, credencial: decifrar(cred) };
   } catch {
     return null;
   }

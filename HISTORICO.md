@@ -2,6 +2,14 @@
 
 Mais recente primeiro. PATCH a cada envio ao GitHub; MAJOR/MINOR só quando pedido.
 
+## 0.1.16 — 2026-12-09
+
+- Banco do ERP pelo login (`server/banco.ts`): quem está no `bmsoft.login_banco` usa o banco dele (a demonstração é o `bmerp_999999`); os outros continuam no `bmerp_000000`. O cadastro de usuários mantém a tabela, e o link dos módulos adaptados leva o banco.
+- Caixas do PDV saíram das Configurações da empresa: agora são cadastrados no módulo PDV - Admin (erp-pdv-admin).
+- Empresas: campo de bar/restaurante (PAF-NFC-e), só com o estado do PAF escolhido.
+- Desenvolvedor: arquitetura do banco de dados e do sistema por lista (Requisito VI, I, c/d), com a empresa contratada quando na nuvem.
+- Módulos: ícone e cor do Relatórios (erp-report), `FileChartColumn` em vermelho.
+
 ## 0.1.15 — 2026-12-08
 
 - Configurações da empresa: aba "Módulos" (só o super) com os módulos que a empresa pode usar (`sys_empresas_modulos`; nenhum marcado = todos). Os outros somem da tela de Módulos e cada módulo recusa o acesso, mesmo pelo endereço direto.

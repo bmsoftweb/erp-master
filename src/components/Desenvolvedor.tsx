@@ -12,6 +12,10 @@ import { formatarDataHora, formatarTelefone, limparDigitos } from '../utils/form
  * do PAF (PAF único) para o verProc das notas. Só o super.
  */
 
+/** Classificações do Requisito VI, I, c/d (mesma lista no server/app.ts) */
+const ARQ_BD = ['Banco de dados local', 'Banco de dados interno', 'Banco de dados corporativo', 'Banco de dados na nuvem'];
+const ARQ_SIST = ['PAF-NFC-e Local', 'PAF-NFC-e Interno', 'PAF-NFC-e Corporativo', 'PAF-NFC-e Nuvem'];
+
 const VAZIO: Dados = {
   desenvolvedor_razao: '',
   desenvolvedor_cnpj: '',
@@ -47,6 +51,26 @@ export const Desenvolvedor: React.FC = () => {
   const texto = (k: keyof Dados, max: number, extra: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
     <input maxLength={max} value={f[k] ?? ''} onChange={(e) => alterar({ [k]: e.target.value })} className={INPUT_CLASS} {...extra} />
   );
+
+  /** Classificação (lista fechada) e, na nuvem, a empresa contratada: grava "<classificação> - <empresa>" */
+  const arquitetura = (k: 'arq_bd' | 'arq_sist', lista: string[]) => {
+    const v = f[k] ?? '';
+    const classe = lista.find((x) => v === x || v.startsWith(`${x} - `)) ?? '';
+    const empresa = classe ? v.slice(classe.length + 3) : '';
+    const nuvem = classe.endsWith('uvem');
+    const montar = (c: string, e: string) => alterar({ [k]: c.endsWith('uvem') ? `${c} - ${e}` : c });
+    return (
+      <div className="grid grid-cols-2 gap-2">
+        <select required value={classe} onChange={(e) => montar(e.target.value, empresa)} className={`${INPUT_CLASS} ${nuvem ? '' : 'col-span-2'}`}>
+          <option value="">Selecione…</option>
+          {lista.map((x) => (
+            <option key={x} value={x}>{x}</option>
+          ))}
+        </select>
+        {nuvem && <input required maxLength={120 - classe.length - 3} placeholder="Empresa contratada" value={empresa} onChange={(e) => montar(classe, e.target.value)} onFocus={(e) => e.target.select()} className={INPUT_CLASS} />}
+      </div>
+    );
+  };
 
   const salvar = async () => {
     if (!cnpjValido(f.desenvolvedor_cnpj)) return setErro('CNPJ inválido: confira os dígitos.');
@@ -100,11 +124,11 @@ export const Desenvolvedor: React.FC = () => {
           <Campo rotulo="Versão do PAF-NFC-e" dica="Uma só para o erp-pdv e o erp-vendas: vai no verProc das notas e na identificação do Menu Fiscal. Atualizar a cada versão publicada.">
             {texto('versao', 10, { required: true, placeholder: '0.1.6' })}
           </Campo>
-          <Campo rotulo="Arquitetura do banco de dados" span={2} dica="Requisito VI, I, c: com o provedor quando na nuvem.">
-            {texto('arq_bd', 120, { required: true })}
+          <Campo rotulo="Arquitetura do banco de dados" span={2} dica="Requisito VI, I, c. Na nuvem, com a empresa contratada (§ 5º: só com representante legal no Brasil).">
+            {arquitetura('arq_bd', ARQ_BD)}
           </Campo>
-          <Campo rotulo="Arquitetura do sistema" span={2} dica="Requisito VI, I, d: com o provedor quando na nuvem.">
-            {texto('arq_sist', 120, { required: true })}
+          <Campo rotulo="Arquitetura do sistema" span={2} dica="Requisito VI, I, d. Na nuvem, com a empresa contratada (§ 5º: só com representante legal no Brasil).">
+            {arquitetura('arq_sist', ARQ_SIST)}
           </Campo>
         </FormCrm>
       )}

@@ -41,6 +41,8 @@ export interface Empresa {
   uf: string | null;
   /** UF do PAF-NFC-e que a filial segue (null = não usa PAF) */
   paf_uf: string | null;
+  /** Bar/restaurante: mesas e comandas no PDV (PAF-NFC-e, Bloco II) */
+  paf_restaurante: number;
   telefone: string | null;
   email: string | null;
   ativo: number;

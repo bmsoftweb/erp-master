@@ -4,7 +4,9 @@ import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
 import nodemailer from 'nodemailer';
 import mysql, { type ResultSetHeader, type RowDataPacket } from 'mysql2';
+import type { PoolConnection } from 'mysql2/promise';
 import { pool } from './db.js';
+import { BANCO_PADRAO, bancoAtual, bancoDoLogin, comBanco, noBancoPadrao } from './banco.js';
 import { emitirToken, lerToken } from './sessao.js';
 import { carregarPfx } from './certificado.js';
 import { CATALOGOS, COLUNAS_BLOQUEADAS, FORMATOS, MODOS, aplicarModelo, catalogoDoGrupo, executarLeitura, modeloSql, validarSqlProprio } from './pesquisaCatalogo.js';
@@ -52,6 +54,17 @@ const texto = (v: unknown, rotulo: string, max: number, obrigatorio = false): st
   const t = String(v ?? '').trim();
   if (obrigatorio && !t) throw new ErroApi(400, `${rotulo} é obrigatório.`);
   if (t.length > max) throw new ErroApi(400, `${rotulo}: no máximo ${max} caracteres.`);
+  return t;
+};
+/** Classificações do PAF-NFC-e (Ato DIAT 54/2026, Requisito VI, I, c/d); mesma lista em src/components/Desenvolvedor.tsx */
+const ARQ_BD = ['Banco de dados local', 'Banco de dados interno', 'Banco de dados corporativo', 'Banco de dados na nuvem'];
+const ARQ_SIST = ['PAF-NFC-e Local', 'PAF-NFC-e Interno', 'PAF-NFC-e Corporativo', 'PAF-NFC-e Nuvem'];
+/** Uma das classificações; na nuvem, seguida de " - <empresa contratada>" (§ 5º) */
+const arquitetura = (v: unknown, rotulo: string, lista: string[]): string => {
+  const t = texto(v, rotulo, 120, true);
+  const c = lista.find((x) => t === x || t.startsWith(`${x} - `));
+  if (!c) throw new ErroApi(400, `${rotulo}: escolha uma das classificações (${lista.join(', ')}).`);
+  if (/nuvem$/i.test(c) && !t.slice(c.length + 3).trim()) throw new ErroApi(400, `${rotulo}: na nuvem, informe a empresa contratada.`);
   return t;
 };
 /** Código de registro: aceita 0 (no ERP, a empresa 0 é a de demonstração) */
@@ -175,6 +188,9 @@ async function modulosDoUsuario(res: Response): Promise<Linha[]> {
   return filtrar(daEmpresa, eu.role === 'user' ? await liberados(eu.id) : []);
 }
 
+/** Módulos que já abrem o banco do usuário (server/banco.ts deles). Os outros só conhecem o padrão: não abrem para quem é de outro banco */
+const COM_BANCO_POR_LOGIN = ['VEN', 'EST', 'COM', 'FIN', 'PCP', 'PDVA', 'PDV', 'CRM', 'B2B', 'REL'];
+
 const FALTA_EMPRESAS_MODULOS = 'Falta criar a tabela dos módulos por empresa: rode o script extras/2026-12-08_empresas_modulos.sql.';
 
 /** App Express com todas as rotas /api. Local: server.ts adiciona o Vite e o listen; Vercel: api/index.ts */
@@ -186,32 +202,34 @@ export function createApp() {
 
   // ==========================================================
   // Login igual ao do bm-estoque: usuário do ERP (sys_usuarios.login + senha_hash). Senha em branco no banco =
-  // primeiro acesso; senhas legadas (texto, md5, sha) passam para bcrypt.
+  // primeiro acesso; senhas legadas (texto, md5, sha) passam para bcrypt. O banco do ERP sai do login (server/banco.ts).
   // ==========================================================
   app.post(
     '/api/login',
     rota(async (req) => {
       const login = texto(req.body?.login, 'Usuário', 100, true);
       const senha = typeof req.body?.senha === 'string' ? req.body.senha : '';
-
-      const [rows] = await pool.query<Linha[]>(`SELECT ${COLUNAS_SESSAO}, senha_hash, (SELECT ${EDICAO} FROM sys_grupos g WHERE g.id = grupo_id) AS edicao FROM sys_usuarios WHERE ativo = 1 AND LOWER(TRIM(login)) = ? LIMIT 1`, [login.toLowerCase()]);
-      const u = rows[0];
-      if (!u) throw new ErroApi(401, `O usuário "${login}" não foi localizado ou está inativo.`);
-
-      const gravada = String(u.senha_hash ?? '');
-      if (!gravada.trim() || gravada.toUpperCase() === 'NULL') {
-        if (senha.trim().length < 4) throw new ErroApi(401, 'Primeiro acesso: defina uma senha com pelo menos 4 caracteres.');
-        await pool.query('UPDATE sys_usuarios SET senha_hash = ? WHERE id = ?', [await bcrypt.hash(senha, 10), u.id]);
-      } else {
-        if (!(await senhaConfere(senha, gravada))) throw new ErroApi(401, 'Usuário/senha inválido(s).');
-        if (!ehBcrypt(gravada)) await pool.query('UPDATE sys_usuarios SET senha_hash = ? WHERE id = ?', [await bcrypt.hash(senha, 10), u.id]);
-      }
-      if (u.edicao === 'lite' && u.nivel !== 'super') throw new ErroApi(403, 'Sua empresa usa o BM-ERP Lite: entre por ele.');
-      await pool.query('UPDATE sys_usuarios SET ultimo_acesso = NOW() WHERE id = ?', [u.id]).catch(() => undefined);
-
-      return { token: emitirToken(Number(u.id), String(u.login), senha), usuario: usuarioErp(u) };
+      return comBanco(await bancoDoLogin(pool, login), () => entrar(login, senha));
     }),
   );
+  const entrar = async (login: string, senha: string) => {
+    const [rows] = await pool.query<Linha[]>(`SELECT ${COLUNAS_SESSAO}, senha_hash, (SELECT ${EDICAO} FROM sys_grupos g WHERE g.id = grupo_id) AS edicao FROM sys_usuarios WHERE ativo = 1 AND LOWER(TRIM(login)) = ? LIMIT 1`, [login.toLowerCase()]);
+    const u = rows[0];
+    if (!u) throw new ErroApi(401, `O usuário "${login}" não foi localizado ou está inativo.`);
+
+    const gravada = String(u.senha_hash ?? '');
+    if (!gravada.trim() || gravada.toUpperCase() === 'NULL') {
+      if (senha.trim().length < 4) throw new ErroApi(401, 'Primeiro acesso: defina uma senha com pelo menos 4 caracteres.');
+      await pool.query('UPDATE sys_usuarios SET senha_hash = ? WHERE id = ?', [await bcrypt.hash(senha, 10), u.id]);
+    } else {
+      if (!(await senhaConfere(senha, gravada))) throw new ErroApi(401, 'Usuário/senha inválido(s).');
+      if (!ehBcrypt(gravada)) await pool.query('UPDATE sys_usuarios SET senha_hash = ? WHERE id = ?', [await bcrypt.hash(senha, 10), u.id]);
+    }
+    if (u.edicao === 'lite' && u.nivel !== 'super') throw new ErroApi(403, 'Sua empresa usa o BM-ERP Lite: entre por ele.');
+    await pool.query('UPDATE sys_usuarios SET ultimo_acesso = NOW() WHERE id = ?', [u.id]).catch(() => undefined);
+
+    return { token: emitirToken(Number(u.id), bancoAtual(), String(u.login), senha), usuario: usuarioErp(u) };
+  };
 
   // ==========================================================
   // Daqui para baixo, toda rota /api exige um token válido. O usuário é relido a cada
@@ -221,11 +239,14 @@ export function createApp() {
     const sessao = lerToken(String(req.header('authorization') || '').replace(/^Bearer\s+/i, ''));
     if (!sessao) return res.status(401).json({ erro: 'Sessão expirada. Entre novamente.' });
     try {
-      const [rows] = await pool.query<Linha[]>(`SELECT ${COLUNAS_SESSAO} FROM sys_usuarios WHERE id = ? AND ativo = 1 LIMIT 1`, [sessao.usuarioId]);
-      if (!rows.length) return res.status(401).json({ erro: 'Seu usuário foi desativado. Fale com o administrador.' });
-      res.locals.usuario = usuarioErp(rows[0]);
-      res.locals.credencial = sessao.credencial;
-      next();
+      // Daqui até o fim da requisição, o pool é o do banco do usuário
+      await comBanco(sessao.banco, async () => {
+        const [rows] = await pool.query<Linha[]>(`SELECT ${COLUNAS_SESSAO} FROM sys_usuarios WHERE id = ? AND ativo = 1 LIMIT 1`, [sessao.usuarioId]);
+        if (!rows.length) return res.status(401).json({ erro: 'Seu usuário foi desativado. Fale com o administrador.' });
+        res.locals.usuario = usuarioErp(rows[0]);
+        res.locals.credencial = sessao.credencial;
+        next();
+      });
     } catch (err) {
       console.error('Sessão:', err);
       res.status(503).json({ erro: 'Banco de dados indisponível. Tente novamente.' });
@@ -247,6 +268,7 @@ export function createApp() {
       if (!m) throw new ErroApi(404, 'Módulo não encontrado ou não liberado para o seu perfil.');
       const url = String(m.url || '');
       if (!url) throw new ErroApi(400, `O módulo "${m.descricao}" não tem endereço cadastrado.`);
+      if (!noBancoPadrao() && !COM_BANCO_POR_LOGIN.includes(String(m.sigla))) throw new ErroApi(400, `O módulo "${m.descricao}" ainda não está disponível para a base da sua empresa.`);
       const user = Buffer.from(String(res.locals.credencial)).toString('base64');
       // O módulo entra direto (sem login) no grupo e na empresa principal do usuário; em erro, volta para o Master
       // (volta = endereço do Master no navegador) com ?erro=<mensagem>
@@ -680,7 +702,7 @@ export function createApp() {
       return (
         await pool.query<Linha[]>(
           `SELECT e.id, e.grupo_id, g.nome AS grupo_nome, e.razao_social, e.nome_fantasia, e.cnpj, e.inscricao_estadual, e.inscricao_municipal,
-                  e.tipo_atuacao, e.cep, e.logradouro, e.numero, e.complemento, e.bairro, e.cidade, e.uf, e.paf_uf, e.telefone, e.email, e.ativo
+                  e.tipo_atuacao, e.cep, e.logradouro, e.numero, e.complemento, e.bairro, e.cidade, e.uf, e.paf_uf, e.paf_restaurante, e.telefone, e.email, e.ativo
              FROM sys_empresas e LEFT JOIN sys_grupos g ON g.id = e.grupo_id WHERE ${f.sql} ORDER BY e.razao_social`,
           f.params,
         )
@@ -699,6 +721,8 @@ export function createApp() {
     // PAF-NFC-e: só os estados que o sistema atende (cada estado tem os seus requisitos)
     const pafUf = String(b.paf_uf || '').toUpperCase();
     if (pafUf && !PAF_UFS.includes(pafUf)) throw new ErroApi(400, `O PAF-NFC-e de ${pafUf} ainda não é atendido pelo sistema.`);
+    // Mesas e comandas são do PAF-NFC-e (Bloco II): sem PAF, não há bar/restaurante
+    if (flag(b.paf_restaurante) && !pafUf) throw new ErroApi(400, 'Bar/restaurante só com PAF-NFC-e: esta empresa não usa PAF. Escolha o estado do PAF antes de ligar.');
     return {
       grupo_id: id(b.grupo_id, 'Grupo'),
       razao_social: texto(b.razao_social, 'Razão social', 150, true),
@@ -715,6 +739,7 @@ export function createApp() {
       cidade: opcional(b.cidade, 'Cidade', 80),
       uf: uf || null,
       paf_uf: pafUf || null,
+      paf_restaurante: flag(b.paf_restaurante),
       telefone: digitos(b.telefone, 20) || null,
       email: opcional(b.email, 'E-mail', 120),
       ativo: flag(b.ativo),
@@ -913,102 +938,13 @@ export function createApp() {
     }),
   );
 
-  // ---------- Caixas do PDV da empresa (pdv_caixas; SQL em erp-pdv/code/extras/2026-11-20_pdv_caixas.sql) ----------
-  // O token é digitado uma vez no computador do caixa (login do erp-pdv → "Registrar"): daí em diante ele só entra
-  // nesta empresa e, com usuário escolhido, só com esse usuário (que também só entra por ele). Excluir inativa.
-  /** Token NNNN-NNNN, mesmo formato do erp-pdv (server/caixas.ts) */
-  const novoTokenCaixa = () => {
-    const s = String(crypto.randomInt(0, 100_000_000)).padStart(8, '0');
-    return `${s.slice(0, 4)}-${s.slice(4)}`;
-  };
-  /** Quem entra na empresa pelo PDV: liberados em sys_usuarios_empresas, ou a empresa principal de quem não tem liberação */
-  const SQL_USUARIOS_EMPRESA = `
-    SELECT u.id, u.login FROM sys_usuarios u
-     WHERE u.ativo = 1 AND (u.id IN (SELECT ue.usuario_id FROM sys_usuarios_empresas ue WHERE ue.empresa_id = ?)
-        OR (u.empresa_id = ? AND NOT EXISTS (SELECT 1 FROM sys_usuarios_empresas x WHERE x.usuario_id = u.id)))
-     ORDER BY u.login`;
-  const caixasDa = async (req: Request, res: Response) => {
+  // ---------- Empresa das imagens do PDV (só admin/super; os caixas do PDV ficam no erp-pdv-admin) ----------
+  const empresaDoPdv = async (req: Request, res: Response) => {
     exigirAdmin(res);
     return empresaPermitida(res, id(req.params.id));
   };
 
-  app.get(
-    '/api/empresas/:id/caixas',
-    rota(async (req, res) => {
-      const empresaId = await caixasDa(req, res);
-      return (
-        await pool.query<Linha[]>(
-          `SELECT c.id, c.numero, c.descricao, c.usuario_id, u.login, c.token, c.ativo, c.sitef_ip, c.sitef_loja, c.sitef_terminal, c.teclado_virtual,
-                  c.balanca, c.balanca_velocidade, c.balanca_formato,
-                  DATE_FORMAT(c.registrado_em, '%Y-%m-%d %H:%i') AS registrado_em, DATE_FORMAT(c.ultimo_acesso, '%Y-%m-%d %H:%i') AS ultimo_acesso,
-                  ul.login AS ultimo_login, c.ultimo_ip
-             FROM pdv_caixas c
-             LEFT JOIN sys_usuarios u ON u.id = c.usuario_id
-             LEFT JOIN sys_usuarios ul ON ul.id = c.ultimo_usuario_id
-            WHERE c.empresa_id = ? ORDER BY c.numero`,
-          [empresaId],
-        )
-      )[0];
-    }),
-  );
-  app.get(
-    '/api/empresas/:id/caixas/usuarios',
-    rota(async (req, res) => {
-      const empresaId = await caixasDa(req, res);
-      return (await pool.query<Linha[]>(SQL_USUARIOS_EMPRESA, [empresaId, empresaId]))[0];
-    }),
-  );
-  const gravarCaixa = async (req: Request, res: Response, caixaId: number | null) => {
-    const empresaId = await caixasDa(req, res);
-    const b = req.body || {};
-    const descricao = texto(b.descricao, 'Descrição', 60, true);
-    const usuario = b.usuario_id == null || b.usuario_id === '' ? null : id(b.usuario_id, 'Usuário');
-    if (usuario !== null) {
-      const [us] = await pool.query<Linha[]>(SQL_USUARIOS_EMPRESA, [empresaId, empresaId]);
-      if (!us.some((u) => Number(u.id) === usuario)) throw new ErroApi(400, 'Usuário não liberado nesta empresa.');
-    }
-    // TEF SiTEF do caixa (lido pelo erp-pdv): os três preenchidos ou nenhum; vazio, o cartão é lançado à mão
-    const sitef = [opcional(b.sitef_ip, 'Servidor SiTEF', 100), opcional(b.sitef_loja, 'Loja SiTEF', 8), opcional(b.sitef_terminal, 'Terminal SiTEF', 8)];
-    if (sitef.some(Boolean) && !sitef.every(Boolean)) throw new ErroApi(400, 'TEF SiTEF: preencha servidor, loja e terminal (ou deixe os três vazios).');
-    // Balança de checkout (lida pelo navegador do caixa na porta serial): velocidade e formato do manual da balança
-    const velocidade = Number(b.balanca_velocidade) || 2400;
-    const formato = String(b.balanca_formato || '8N1').toUpperCase();
-    if (![1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200].includes(velocidade)) throw new ErroApi(400, 'Balança: velocidade inválida.');
-    if (!/^[78][NEO][12]$/.test(formato)) throw new ErroApi(400, 'Balança: formato inválido (ex.: 8N1, 7E1).');
-    const balanca = [flag(b.balanca), velocidade, formato];
-    if (caixaId !== null) {
-      // Token novo desliga o computador registrado com o anterior e fica livre para um registro (o token vale para um
-      // computador só: o erp-pdv consome no registro, marcando registrado_em)
-      const token = b.novo_token ? novoTokenCaixa() : null;
-      const [r] = await pool.query<ResultSetHeader>(
-        `UPDATE pdv_caixas SET descricao = ?, usuario_id = ?, ativo = ?, token = COALESCE(?, token),
-                registrado_em = IF(? IS NULL, registrado_em, NULL), sitef_ip = ?, sitef_loja = ?, sitef_terminal = ?,
-                teclado_virtual = ?, balanca = ?, balanca_velocidade = ?, balanca_formato = ?, atualizado_em = NOW() WHERE id = ? AND empresa_id = ?`,
-        [descricao, usuario, flag(b.ativo), token, token, ...sitef, flag(b.teclado_virtual), ...balanca, caixaId, empresaId],
-      );
-      if (!r.affectedRows) throw new ErroApi(404, 'Caixa não encontrado.');
-      return { id: caixaId };
-    }
-    // Número sequencial na empresa; o índice único (empresa_id, numero) segura duas inclusões ao mesmo tempo
-    const [[m]] = await pool.query<Linha[]>('SELECT MAX(numero) AS ultimo FROM pdv_caixas WHERE empresa_id = ?', [empresaId]);
-    const [r] = await pool.query<ResultSetHeader>(
-      'INSERT INTO pdv_caixas (empresa_id, numero, descricao, usuario_id, token, sitef_ip, sitef_loja, sitef_terminal, teclado_virtual, balanca, balanca_velocidade, balanca_formato, ativo, criado_em) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, NOW())',
-      [empresaId, (Number(m?.ultimo) || 0) + 1, descricao, usuario, novoTokenCaixa(), ...sitef, flag(b.teclado_virtual), ...balanca],
-    );
-    return { id: r.insertId };
-  };
-  app.post('/api/empresas/:id/caixas', rota((req, res) => gravarCaixa(req, res, null)));
-  app.put('/api/empresas/:id/caixas/:caixa', rota((req, res) => gravarCaixa(req, res, id(req.params.caixa))));
-  app.delete(
-    '/api/empresas/:id/caixas/:caixa',
-    rota(async (req, res) => {
-      const empresaId = await caixasDa(req, res);
-      const [r] = await pool.query<ResultSetHeader>('UPDATE pdv_caixas SET ativo = 0, atualizado_em = NOW() WHERE id = ? AND empresa_id = ?', [id(req.params.caixa), empresaId]);
-      if (!r.affectedRows) throw new ErroApi(404, 'Caixa não encontrado.');
-    }),
-  );
-
-  // ---------- Imagens do PDV da empresa (pdv_imagens; SQL em erp-pdv/code/extras/2026-11-20_pdv_imagens.sql) ----------
+    // ---------- Imagens do PDV da empresa (pdv_imagens; SQL em erp-pdv/code/extras/2026-11-20_pdv_imagens.sql) ----------
   // Vitrines do erp-pdv (tela = caixa: tela de venda; cliente: tela do cliente, vertical; SQL 2026-11-21_pdv_imagens_tela.sql):
   // as ativas dentro do período se revezam. A imagem chega em base64 (o Master
   // reduz para WebP antes de enviar) e só sai pela rota da própria imagem, nunca na lista.
@@ -1022,7 +958,7 @@ export function createApp() {
   app.get(
     '/api/empresas/:id/imagens',
     rota(async (req, res) => {
-      const empresaId = await caixasDa(req, res);
+      const empresaId = await empresaDoPdv(req, res);
       return (
         await pool.query<Linha[]>(
           `SELECT id, titulo, tipo, LENGTH(imagem) AS tamanho, DATE_FORMAT(data_inicio, '%Y-%m-%d') AS data_inicio,
@@ -1036,14 +972,14 @@ export function createApp() {
   app.get(
     '/api/empresas/:id/imagens/:img',
     rota(async (req, res) => {
-      const empresaId = await caixasDa(req, res);
+      const empresaId = await empresaDoPdv(req, res);
       const [[i]] = await pool.query<Linha[]>('SELECT imagem, tipo FROM pdv_imagens WHERE id = ? AND empresa_id = ?', [id(req.params.img), empresaId]);
       if (!i) throw new ErroApi(404, 'Imagem não encontrada.');
       return { imagem: Buffer.from(i.imagem).toString('base64'), tipo: i.tipo };
     }),
   );
   const gravarImagem = async (req: Request, res: Response, imagemId: number | null) => {
-    const empresaId = await caixasDa(req, res);
+    const empresaId = await empresaDoPdv(req, res);
     const b = req.body || {};
     const titulo = opcional(b.titulo, 'Texto', 100);
     const [inicio, fim] = [dataOpcional(b.data_inicio, 'Data de início'), dataOpcional(b.data_fim, 'Data de fim')];
@@ -1079,7 +1015,7 @@ export function createApp() {
   app.delete(
     '/api/empresas/:id/imagens/:img',
     rota(async (req, res) => {
-      const empresaId = await caixasDa(req, res);
+      const empresaId = await empresaDoPdv(req, res);
       const [r] = await pool.query<ResultSetHeader>('DELETE FROM pdv_imagens WHERE id = ? AND empresa_id = ?', [id(req.params.img), empresaId]);
       if (!r.affectedRows) throw new ErroApi(404, 'Imagem não encontrada.');
     }),
@@ -1110,8 +1046,8 @@ export function createApp() {
         desenvolvedor_endereco: texto(b.desenvolvedor_endereco, 'Endereço', 150),
         desenvolvedor_telefone: digitos(b.desenvolvedor_telefone, 20),
         desenvolvedor_responsavel: texto(b.desenvolvedor_responsavel, 'Responsável técnico', 60),
-        arq_bd: texto(b.arq_bd, 'Arquitetura do banco', 120, true),
-        arq_sist: texto(b.arq_sist, 'Arquitetura do sistema', 120, true),
+        arq_bd: arquitetura(b.arq_bd, 'Arquitetura do banco', ARQ_BD),
+        arq_sist: arquitetura(b.arq_sist, 'Arquitetura do sistema', ARQ_SIST),
         versao: texto(b.versao, 'Versão do PAF-NFC-e', 10, true),
       };
       // atualizado_em é a "data da última atualização instalada" do Menu Fiscal (Requisito VI, I): só anda quando a versão muda
@@ -1172,6 +1108,29 @@ export function createApp() {
   );
 
   /**
+   * Login novo ou trocado: único entre todos os bancos (é ele que diz o banco, server/banco.ts). Usuário de um banco que
+   * não é o padrão entra em bmsoft.login_banco, na mesma transação. `anterior` = login antes da troca (null na inclusão).
+   */
+  const registrarLogin = async (conn: PoolConnection, login: string, anterior: string | null) => {
+    const novo = login.trim().toLowerCase();
+    const antigo = anterior?.trim().toLowerCase() ?? null;
+    if (novo === antigo) return;
+    const emUso = new ErroApi(400, `O login "${login}" já é usado em outra base. Escolha outro.`);
+    try {
+      const [[l]] = await conn.query<Linha[]>('SELECT banco FROM bmsoft.login_banco WHERE login = ? FOR UPDATE', [novo]);
+      if (l && l.banco !== bancoAtual()) throw emUso;
+      if (noBancoPadrao()) return;
+      const [[p]] = await conn.query<Linha[]>(`SELECT id FROM \`${BANCO_PADRAO}\`.sys_usuarios WHERE LOWER(TRIM(login)) = ?`, [novo]);
+      if (p) throw emUso;
+      if (antigo) await conn.query('DELETE FROM bmsoft.login_banco WHERE login = ? AND banco = ?', [antigo, bancoAtual()]);
+      if (!l) await conn.query('INSERT INTO bmsoft.login_banco (login, banco) VALUES (?, ?)', [novo, bancoAtual()]);
+    } catch (err) {
+      // Antes do script sqls/bmsoft/2026-12-08_login_banco.sql só existe o banco padrão
+      if ((err as { code?: string }).code !== 'ER_NO_SUCH_TABLE') throw err;
+    }
+  };
+
+  /**
    * Grava o usuário e as empresas liberadas (sys_usuarios_empresas) numa transação. A empresa principal e as
    * liberadas precisam ser do grupo do usuário (sys_usuarios.grupo_id).
    */
@@ -1209,9 +1168,13 @@ export function createApp() {
       if (doGrupo.length !== usadas.length) throw new ErroApi(400, 'A empresa principal e as empresas liberadas precisam ser do grupo do usuário.');
       if (codigo !== null) {
         const f = usuariosAlteraveis(res);
+        const [[antes]] = await conn.query<Linha[]>(`SELECT login FROM sys_usuarios WHERE id = ? AND ${f.sql}`, [codigo, ...f.params]);
+        if (!antes) throw new ErroApi(404, 'Usuário não encontrado.');
+        await registrarLogin(conn, String(dados.login), String(antes.login));
         const [r] = await conn.query<ResultSetHeader>(`UPDATE sys_usuarios SET ? WHERE id = ? AND ${f.sql}`, [dados, codigo, ...f.params]);
         if (!r.affectedRows) throw new ErroApi(404, 'Usuário não encontrado.');
       } else {
+        await registrarLogin(conn, String(dados.login), null);
         codigo = (await conn.query<ResultSetHeader>('INSERT INTO sys_usuarios SET ?', [dados]))[0].insertId;
       }
       await conn.query('DELETE FROM sys_usuarios_empresas WHERE usuario_id = ?', [codigo]);

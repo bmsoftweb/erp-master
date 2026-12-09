@@ -13,7 +13,7 @@ import { NOME_ATUACAO, PAF_UFS, TIPOS_ATUACAO, UFS } from '../utils/listas';
 import { ehSuper } from '../utils/menu';
 import type { Empresa, Grupo, Usuario } from '../types';
 
-type Form = Omit<Empresa, 'id' | 'grupo_id' | 'grupo_nome' | 'ativo'> & { grupo_id: number | null; ativo: boolean };
+type Form = Omit<Empresa, 'id' | 'grupo_id' | 'grupo_nome' | 'ativo' | 'paf_restaurante'> & { grupo_id: number | null; ativo: boolean; paf_restaurante: boolean };
 
 const TEXTOS = ['nome_fantasia', 'inscricao_estadual', 'inscricao_municipal', 'cep', 'logradouro', 'numero', 'complemento', 'bairro', 'cidade', 'uf', 'telefone', 'email'] as const;
 
@@ -67,10 +67,10 @@ export const Empresas: React.FC<{ usuario: Usuario; grupo: Grupo; onVoltar: () =
       ]}
       novo={() => {
         const vazio = Object.fromEntries(TEXTOS.map((k) => [k, ''])) as Record<(typeof TEXTOS)[number], string>;
-        return { ...vazio, grupo_id: grupo.id, razao_social: '', cnpj: '', tipo_atuacao: '', paf_uf: null, ativo: true };
+        return { ...vazio, grupo_id: grupo.id, razao_social: '', cnpj: '', tipo_atuacao: '', paf_uf: null, paf_restaurante: false, ativo: true };
       }}
-      doRegistro={({ id: _id, grupo_nome: _g, ativo, ...e }) => ({ ...e, ativo: !!ativo })}
-      validar={(f) => (cnpjValido(f.cnpj) ? null : 'CNPJ inválido: confira os dígitos.')}
+      doRegistro={({ id: _id, grupo_nome: _g, ativo, paf_restaurante, ...e }) => ({ ...e, paf_restaurante: !!paf_restaurante, ativo: !!ativo })}
+      validar={(f) => (!cnpjValido(f.cnpj) ? 'CNPJ inválido: confira os dígitos.' : f.paf_restaurante && !f.paf_uf ? 'Bar/restaurante só com PAF-NFC-e: esta empresa não usa PAF. Escolha o estado do PAF antes de ligar.' : null)}
       campos={(f, alterar) => (
         <>
           <Campo rotulo="Razão social" span={2}>
@@ -140,6 +140,11 @@ export const Empresas: React.FC<{ usuario: Usuario; grupo: Grupo; onVoltar: () =
                 </option>
               ))}
             </select>
+          </Campo>
+          <Campo rotulo="Bar/restaurante" dica="Liga mesas e comandas no PDV e o cadastro de mesas no PDV - Admin.">
+            <div className="h-[34px] flex items-center">
+              <Toggle checked={f.paf_restaurante} onChange={(v) => alterar({ paf_restaurante: v })} />
+            </div>
           </Campo>
           <Campo rotulo="Telefone">
             <input value={formatarTelefone(f.telefone)} onChange={(e) => alterar({ telefone: limparDigitos(e.target.value, 11) })} placeholder="(00) 00000-0000" inputMode="tel" className={`${INPUT_CLASS} tabular-nums`} />

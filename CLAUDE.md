@@ -50,11 +50,9 @@ bm-estoque (ERP BMsoft): só tabelas `sys_*`.
   `../extras/2026-12-08_empresas_modulos.sql`; nenhum = todos; o super entra em todos). O lançador esconde os outros e
   cada módulo recusa o acesso direto (login, `/api/entrar` e sessão aberta, em até 1 min) pelo `server/moduloLiberado.ts`
   dele, que também confere o `sys_usuarios_modulos` do operador. O arquivo se repete (muda a `SIGLA`) em vendas, compras,
-  estoque, financ, producao, pdv-admin, crm e b2b/admin: mudou a regra, mude em todos e no `modulosDoUsuario`.
-  Aba Caixas (PDV) (`CaixasEmpresa.tsx`): os computadores do erp-pdv da empresa em `pdv_caixas` (SQL em
-  `erp-pdv/code/extras/2026-11-20_pdv_caixas.sql`), com número sequencial, usuário opcional e token `NNNN-NNNN`. O
-  token é digitado uma vez no login do PDV ("Registrar"); o erp-pdv só confere (`server/caixas.ts` de lá), quem
-  cadastra é o Master. O token vale para um computador só (o PDV consome no registro, `registrado_em`); "Gerar novo" troca o token, desliga o computador registrado e libera um novo registro. Servidor, loja e terminal do SiTEF (`sitef_ip`, `sitef_loja`, `sitef_terminal`, SQL em `erp-pdv/code/extras/2026-11-20_pdv_caixas_sitef.sql`): os três ou nenhum; preenchidos, o erp-pdv passa cartão e PIX pelo TEF. Lista e formulário pelo `CadastroCrm` embutido; excluir inativa.
+  estoque, financ, producao, pdv-admin, crm, b2b/admin e report: mudou a regra, mude em todos e no `modulosDoUsuario`.
+  Caixas do PDV (`pdv_caixas`: token, usuário, TEF, série, balança, impressora) saíram daqui em 02/12/2026: são
+  cadastrados no módulo PDV - Admin (`D:\projetos\erp-pdv-admin\code`, sigla `PDVA`).
   Aba Imagens do PDV (`ImagensPdvEmpresa.tsx`): vitrine da tela de venda do erp-pdv em `pdv_imagens` (SQL em
   `erp-pdv/code/extras/2026-11-20_pdv_imagens.sql`): imagem, texto opcional sobre ela, período (início/fim vazios =
   sem limite), ordem e ativo. A imagem é reduzida no navegador (WebP até 1200 px) e vai em base64 (rota com limite
@@ -65,7 +63,8 @@ bm-estoque (ERP BMsoft): só tabelas `sys_*`.
 - Tabelas: Grupos → `sys_grupos`; Empresas → `sys_empresas`; Usuários → `sys_usuarios` + `sys_usuarios_empresas`
   (empresas liberadas); Perfis → `sys_perfis`; Módulos → `sys_modulos`. Excluir grupo, empresa ou usuário é lógico
   (`ativo = 0`); perfil (sem `ativo`) é apagado, e a chave estrangeira recusa se estiver em uso. O código 0 é válido
-  (a empresa e o grupo 0 são os de demonstração).
+  (era o da demonstração, apagada do `bmerp_000000` em 09/12/2026: a demonstração agora é o `bmerp_999999`; cópia das
+  linhas em `D:\projetos\backups_banco\2026-12-09_demo_bmerp_000000.sql`).
 - O usuário tem `grupo_id` (SQL em `../extras/2026-11-10_usuarios_grupo.sql`). A empresa principal (`empresa_id`,
   lida no login dos outros sistemas: não remover) e as empresas liberadas precisam ser desse grupo.
 - Componentes padrão: `ConfirmDialog`, `AvisoErro`/`Toast` (canto inferior direito), `MenuAcoes`/`BotaoAcao`, `Toggle`.
@@ -83,6 +82,18 @@ bm-estoque (ERP BMsoft): só tabelas `sys_*`.
   módulo numa aba do navegador (para módulo que não funcione em iframe). Sair dentro do módulo fecha a aba dele, sem
   ir para o login: o módulo (aberto com `master=1`) manda `postMessage({tipo: 'bm:fechar-modulo'})` ao Master (no
   bm-estoque, `lib/origemMaster.ts`).
+- Banco do ERP por login (`server/banco.ts`, cópia idêntica em todos os apps; teste `npx tsx server/banco.test.ts`):
+  `bmsoft.login_banco` (script `D:/projetos/sqls/bmsoft/2026-12-08_login_banco.sql`) tem só as exceções; login fora dela
+  abre o `MYSQL_DATABASE` (`bmerp_000000`). A demonstração é o `bmerp_999999`. O banco vai na sessão ou no token assinado e
+  vale para a requisição inteira: o `pool` já é o do usuário. O login é único entre os bancos e o cadastro de usuários mantém
+  a tabela (`registrarLogin`; o do erp-lite também). Todo ALTER roda em todos os bancos.
+  O mesmo id existe em cada banco: cache em memória por id leva `bancoAtual()` na chave; id mandado a outro app (token,
+  `X-Empresa-Id`, link público) vai com `refBanco` e é lido com `lerRef` (no padrão, o número de sempre; nos outros,
+  `bmerp_999999:123`, que app não adaptado recusa). Quem chega só com um token, sem login (proposta do CRM, caixa do PDV,
+  chave de API do Bancos), é achado com `acharBanco`.
+  Adaptados: Master, vendas, compras, estoque, financ, producao, pdv-admin, pdv, crm, b2b/admin, nfe, nfs, bancos, lite e report.
+  Só no banco padrão: cron, timers, webhooks (WhatsApp, D4Sign, Meta, mensagens) e o portal do comprador (b2b/client).
+  App novo: inclua a sigla em `COM_BANCO_POR_LOGIN` (`server/app.ts`); fora dela, não abre para quem é de outro banco.
 - Login igual ao do bm-estoque: `sys_usuarios.login` + `senha_hash`. Senha em branco no banco = primeiro acesso (grava
   a digitada); senhas legadas (texto, md5, sha) passam para bcrypt. O usuário é relido do `sys_usuarios` a cada
   requisição (desativado, nível ou grupo trocado, vale na hora). Ninguém muda o próprio nível nem se inativa.

@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, FileKey2, Images, LayoutGrid, Mail, Monitor, ShieldCheck, Trash2 } from 'lucide-react';
-import { CaixasEmpresa } from './CaixasEmpresa';
+import { ArrowLeft, FileKey2, Images, LayoutGrid, Mail, ShieldCheck, Trash2 } from 'lucide-react';
 import { SmtpEmpresa } from './SmtpEmpresa';
 import { ModulosEmpresa } from './ModulosEmpresa';
 import { ImagensPdvEmpresa } from './ImagensPdvEmpresa';
@@ -21,7 +20,7 @@ import type { Empresa, Usuario } from '../types';
  * (NFS-e). Só o Master grava.
  * E-mail (SMTP): o servidor de envio da empresa (sys_empresas_smtp), lido pelo erp-nfe e pelo erp-compras (SmtpEmpresa).
  * Módulos (só o super): os módulos do ERP que a empresa pode usar (sys_empresas_modulos, ModulosEmpresa).
- * Caixas (PDV): os computadores do erp-pdv desta empresa e o token de registro de cada um (CaixasEmpresa).
+ * Os caixas do PDV (computadores, tokens e configurações) ficam no módulo PDV - Admin (erp-pdv-admin).
  * Imagens do caixa e da tela do cliente: vitrines de promoções e datas comemorativas do PDV (ImagensPdvEmpresa).
  */
 
@@ -62,7 +61,6 @@ const Linha: React.FC<{ rotulo: string; children: React.ReactNode }> = ({ rotulo
 const ABAS = [
   ['certificados', ShieldCheck, 'Certificados'],
   ['smtp', Mail, 'E-mail (SMTP)'],
-  ['caixas', Monitor, 'Caixas (PDV)'],
   ['modulos', LayoutGrid, 'Módulos'],
   ['imagens', Images, 'Imagens do caixa'],
   ['imagensCliente', Images, 'Imagens da tela do cliente'],
@@ -138,8 +136,6 @@ export const ConfiguracoesEmpresa: React.FC<{ usuario: Usuario; empresa: Empresa
         <SmtpEmpresa empresaId={empresa.id} />
       ) : aba === 'modulos' ? (
         <ModulosEmpresa empresaId={empresa.id} />
-      ) : aba === 'caixas' ? (
-        <CaixasEmpresa empresaId={empresa.id} />
       ) : (
       <FormCrm onSubmit={salvar} onCancel={limpar} saving={salvando} erro={erro} onFecharErro={() => setErro(null)} rodape={`Empresa #${empresa.id} • Certificados`}>
         {c === undefined ? (
