@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Trash2,
+  Users,
   ChevronDown,
   ChevronRight,
   LayoutGrid,
@@ -21,12 +23,25 @@ import { AvisoErro, Toast } from './AvisoErro';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Toggle } from './Toggle';
 import { INPUT_CLASS } from './FormCrm';
-import { gravarOrganograma, lerOrganograma, listar, meusModulos, type CorArea, type DadosOrganograma, type FonteTexto, type Lado } from '../services/api';
+import {
+  criarVarianteOrganograma,
+  excluirVarianteOrganograma,
+  gravarOrganograma,
+  lerOrganograma,
+  listar,
+  meusModulos,
+  salvarVarianteOrganograma,
+  type CorArea,
+  type DadosOrganograma,
+  type FonteTexto,
+  type Lado,
+  type VarianteOrganograma,
+} from '../services/api';
 import { BOTAO_SECUNDARIO } from '../utils/formStyles';
 import { visualApp } from '../utils/apps';
 import { ehAdmin, ehSuper } from '../utils/menu';
 import { TELAS_MODULOS } from '../utils/telasModulos';
-import type { Grupo, Modulo, Usuario } from '../types';
+import type { Empresa, Grupo, Modulo, Usuario, UsuarioLista } from '../types';
 
 /** Tamanho dos cards (como no organograma do erp-lite: módulo grande, tela do menu pequena) e grade do encaixe */
 const W = 220;
@@ -191,6 +206,9 @@ const fracaoMaisPerto = (p: Pt[], x: number, y: number) => {
  * Tira, em cascata, as ligações de cards ou pontos que sumiram e os pontos de junção sem a linha em que estão ou sem
  * nenhuma linha saindo deles.
  */
+/** Componentes soltos marcados (laço): andam junto com os cards marcados */
+type Comps = Pick<DadosOrganograma, 'areas' | 'textos' | 'linhas' | 'circulos'>;
+
 const limpar = (o: DadosOrganograma): DadosOrganograma => {
   let ligacoes = o.ligacoes,
     pontos = o.pontos ?? {};
@@ -226,6 +244,12 @@ export const Organograma: React.FC<{
   const [modulos, setModulos] = useState<Modulo[] | null>(null);
   const [grupos, setGrupos] = useState<Grupo[]>([]);
   const [grupoId, setGrupoId] = useState<number | undefined>(undefined);
+  // Organogramas do grupo: 0 = padrão; os extras valem para as empresas (principal do usuário) e os usuários marcados
+  const [varianteId, setVarianteId] = useState(0);
+  const [variantes, setVariantes] = useState<VarianteOrganograma[]>([]);
+  const [editandoVariante, setEditandoVariante] = useState<(Omit<VarianteOrganograma, 'id'> & { id: number | null }) | null>(null);
+  const [tirandoVariante, setTirandoVariante] = useState(false);
+  const [doGrupo, setDoGrupo] = useState<{ empresas: Empresa[]; usuarios: UsuarioLista[] } | null>(null);
   const [org, setOrg] = useState<DadosOrganograma>({ nos: {}, ligacoes: [] });
   const [alterado, setAlterado] = useState(false);
   const [gravando, setGravando] = useState(false);
@@ -234,6 +258,23 @@ export const Organograma: React.FC<{
   const [removendo, setRemovendo] = useState<[number, number] | null>(null);
   const [nomeando, setNomeando] = useState<{ id: number | null; nome: string; lugar?: { x: number; y: number } } | null>(null);
   const [tirandoCard, setTirandoCard] = useState<number | null>(null);
+  // Vários cards marcados (laço) deletados juntos pelo menu do botão direito
+  const [tirandoVarios, setTirandoVarios] = useState<number[] | null>(null);
+  // Menu do botão direito num card (por ora só Deletar)
+  const [menuCard, setMenuCard] = useState<{ id: number; x: number; y: number } | null>(null);
+  useEffect(() => {
+    if (!menuCard) return;
+    const fecha = () => setMenuCard(null);
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && fecha();
+    window.addEventListener('pointerdown', fecha);
+    window.addEventListener('scroll', fecha, true);
+    window.addEventListener('keydown', esc);
+    return () => (
+      window.removeEventListener('pointerdown', fecha),
+      window.removeEventListener('scroll', fecha, true),
+      window.removeEventListener('keydown', esc)
+    );
+  }, [menuCard]);
   const [criandoPadrao, setCriandoPadrao] = useState(false);
   const [paletaAberta, setPaletaAberta] = useState<number | null>(null);
   const [puxando, setPuxando] = useState<{
@@ -255,6 +296,8 @@ export const Organograma: React.FC<{
     mexeu: boolean;
     /** posição, no começo do arrasto, de cada card que vai junto (o arrastado e, se ele estiver marcado, os marcados) */
     inicio: Record<number, { x: number; y: number }>;
+    /** grupos, textos, linhas e círculos marcados: vão junto com o card marcado */
+    comps?: Comps;
   } | null>(null);
   // Seleção por laço: arrastar no espaço vazio marca os cards dentro do retângulo; arrastar um marcado leva todos
   const [selecao, setSelecao] = useState<number[]>([]);
@@ -266,11 +309,15 @@ export const Organograma: React.FC<{
     return () => window.removeEventListener('keydown', esc);
   }, []);
 
-  const carregar = (grupo?: number) =>
-    lerOrganograma(grupo)
+  // Quem monta abre o organograma escolhido (padrão do grupo no começo); quem só vê recebe o dele
+  const carregar = (grupo?: number, variante?: number) =>
+    lerOrganograma(grupo, editor ? (variante ?? 0) : undefined)
       .then((r) => {
         setGrupoId(r.grupo_id);
+        setVarianteId(r.variante ?? 0);
+        setVariantes(r.variantes ?? []);
         setOrg(r.organograma ?? { nos: {}, ligacoes: [] });
+        setTelasPerfil(r.telas ?? {});
         setBloqueados((r.bloqueados ?? []).map((m) => ({ ...m, empresa_id: 0, descricao_detalhada: '', url: '', obs: '' })));
         setSelecao([]);
         setAlterado(false);
@@ -295,9 +342,16 @@ export const Organograma: React.FC<{
   const [bloqueados, setBloqueados] = useState<Modulo[]>([]);
   const todos = useMemo(() => (modulos ? [...modulos, ...bloqueados.filter((b) => !modulos.some((m) => m.id === b.id))] : null), [modulos, bloqueados]);
   const bloq = useMemo(() => new Set(bloqueados.map((b) => b.id)), [bloqueados]);
+  const oculto = useMemo(() => new Set(org.ocultos ?? []), [org.ocultos]);
   const DESATIVADO = 'opacity-25 grayscale';
   /** Card (módulo ou tela) de módulo que o usuário não pode abrir */
-  const desativado = (id: number) => bloq.has(id) || bloq.has(org.atalhos?.[id]?.modulo ?? 0);
+  // Opções do menu que o perfil do operador libera (módulo fora = todas)
+  const [telasPerfil, setTelasPerfil] = useState<Record<string, string[]>>({});
+  const telaFora = (id: number) => {
+    const a = org.atalhos?.[id];
+    return !!a && !!telasPerfil[a.modulo] && !telasPerfil[a.modulo].includes(a.ir);
+  };
+  const desativado = (id: number) => bloq.has(id) || bloq.has(org.atalhos?.[id]?.modulo ?? 0) || telaFora(id);
   const filhos = useMemo(() => new Set((todos ?? []).filter((m) => m.pai_id > 0).map((m) => m.id)), [todos]);
   /** Card no formato de opção de menu: card de tela ou módulo filho */
   const ehOpcao = (o: DadosOrganograma, id: number) => !!o.atalhos?.[id] || filhos.has(id);
@@ -306,7 +360,7 @@ export const Organograma: React.FC<{
   useEffect(() => {
     if (!modulos) return;
     const ids = new Set(modulos.map((m) => m.id));
-    const soltos = modulos.filter((m) => m.pai_id > 0 && ids.has(m.pai_id) && !org.nos[m.id]);
+    const soltos = modulos.filter((m) => m.pai_id > 0 && ids.has(m.pai_id) && !org.nos[m.id] && !oculto.has(m.id) && !oculto.has(m.pai_id));
     if (!soltos.length) return;
     const espera = new Set(soltos.map((m) => m.id));
     setOrg((o) => {
@@ -324,10 +378,11 @@ export const Organograma: React.FC<{
         }
       return { ...o, nos, ligacoes };
     });
-  }, [modulos, org.nos]);
+  }, [modulos, org.nos, oculto]);
   const pos = useMemo(() => {
     const p: Record<number, Caixa> = {};
     (todos ?? []).forEach((m, i) => {
+      if (oculto.has(m.id)) return;
       const [w, h] = m.pai_id > 0 ? [TW, TH] : [W, H];
       p[m.id] = { ...(org.nos[m.id] ?? posPadrao(i)), w, h };
     });
@@ -349,7 +404,7 @@ export const Organograma: React.FC<{
     };
     Object.keys(org.pontos ?? {}).forEach((k) => ponto(+k));
     return p;
-  }, [modulos, filhos, org.nos, org.nomes, org.atalhos, org.pontos, org.ligacoes]);
+  }, [modulos, filhos, oculto, org.nos, org.nomes, org.atalhos, org.pontos, org.ligacoes]);
   const caixas = [
     ...Object.values(pos),
     ...Object.values(org.areas ?? {}),
@@ -476,13 +531,27 @@ export const Organograma: React.FC<{
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   };
   /** Move os cards do arrasto o mesmo tanto (dx, dy) a partir de onde estavam */
-  const mover = (inicio: Record<number, { x: number; y: number }>, dx: number, dy: number) => {
+  /** Grupos, textos, linhas e círculos marcados (laço), como estavam no começo do arrasto */
+  const compsMarcados = (): Comps => {
+    const so = <T,>(r: Record<string, T> = {}) => Object.fromEntries(Object.entries(r).filter(([k]) => selecao.includes(+k)));
+    return { areas: so(org.areas), textos: so(org.textos), linhas: so(org.linhas), circulos: so(org.circulos) };
+  };
+  const mover = (inicio: Record<number, { x: number; y: number }>, dx: number, dy: number, comps?: Comps) => {
     // O encaixe vale para o primeiro card (o arrastado); os outros andam o mesmo tanto e mantêm a distância entre eles
     const r = Object.values(inicio)[0];
     if (r) ((dx = encaixar(r.x + dx) - r.x), (dy = encaixar(r.y + dy) - r.y));
+    const X = (v: number) => Math.max(0, v + dx),
+      Y = (v: number) => Math.max(0, v + dy);
+    const anda = <T,>(r: Record<string, T> | undefined, f: (v: T) => T) => Object.fromEntries(Object.entries(r ?? {}).map(([k, v]) => [k, f(v)]));
     setOrg((o) => ({
       ...o,
-      nos: { ...o.nos, ...Object.fromEntries(Object.entries(inicio).map(([k, v]) => [k, { x: Math.max(0, v.x + dx), y: Math.max(0, v.y + dy) }])) },
+      nos: { ...o.nos, ...Object.fromEntries(Object.entries(inicio).map(([k, v]) => [k, { x: X(v.x), y: Y(v.y) }])) },
+      ...(comps && {
+        areas: { ...o.areas, ...anda(comps.areas, (v) => ({ ...v, x: X(v.x), y: Y(v.y) })) },
+        textos: { ...o.textos, ...anda(comps.textos, (v) => ({ ...v, x: X(v.x), y: Y(v.y) })) },
+        linhas: { ...o.linhas, ...anda(comps.linhas, (v) => ({ ...v, x1: X(v.x1), y1: Y(v.y1), x2: X(v.x2), y2: Y(v.y2) })) },
+        circulos: { ...o.circulos, ...anda(comps.circulos, (v) => ({ ...v, x: X(v.x), y: Y(v.y) })) },
+      }),
     }));
     setAlterado(true);
   };
@@ -622,7 +691,7 @@ export const Organograma: React.FC<{
     setCriandoPadrao(false);
   };
   const iniciarArrasto = (e: React.PointerEvent<HTMLDivElement>, id: number) => {
-    if ((e.target as HTMLElement).closest('[data-alca]') || !editor) return;
+    if (e.button !== 0 || (e.target as HTMLElement).closest('[data-alca]') || !editor) return; // só o botão esquerdo (o direito abre o menu)
     e.currentTarget.setPointerCapture(e.pointerId);
     const q = pontoNaArea(e);
     const junto = selecao.includes(id) ? selecao.filter((k) => pos[k]?.w) : [id];
@@ -630,7 +699,14 @@ export const Organograma: React.FC<{
     // As opções de menu penduradas (ligadas a partir do card, em cascata) vão junto
     for (let i = 0; i < junto.length; i++)
       for (const [de, para] of org.ligacoes) if (de === junto[i] && ehOpcao(org, para) && pos[para]?.w && !junto.includes(para)) junto.push(para);
-    arrasto.current = { id, x0: q.x, y0: q.y, mexeu: false, inicio: Object.fromEntries(junto.map((k) => [k, { x: pos[k].x, y: pos[k].y }])) };
+    arrasto.current = {
+      id,
+      x0: q.x,
+      y0: q.y,
+      mexeu: false,
+      inicio: Object.fromEntries(junto.map((k) => [k, { x: pos[k].x, y: pos[k].y }])),
+      comps: selecao.includes(id) ? compsMarcados() : undefined,
+    };
   };
 
   // Card de organização: o novo entra abaixo de todos; renomear mantém o lugar
@@ -651,17 +727,31 @@ export const Organograma: React.FC<{
     setAlterado(true);
     setNomeando(null);
   };
-  const tirarCard = (id: number) => {
-    setOrg((o) => {
-      const { [id]: _n, ...nomes } = o.nomes ?? {};
-      const { [id]: _p, ...nos } = o.nos;
-      const { [id]: _a, ...atalhos } = o.atalhos ?? {};
-      const { [id]: _j, ...pontos } = o.pontos ?? {};
-      return limpar({ ...o, nos, nomes, atalhos, pontos, ligacoes: o.ligacoes.filter(([a, b]) => a !== id && b !== id) });
-    });
+  /** Tira cards do desenho: os de organização e de tela saem; módulo vai para os ocultos */
+  const tirarCards = (ids: number[]) => {
+    const sai = new Set(ids);
+    const fora = <T,>(r: Record<string, T> = {}) => Object.fromEntries(Object.entries(r).filter(([k]) => !sai.has(+k)));
+    setOrg((o) =>
+      limpar({
+        ...o,
+        nos: fora(o.nos),
+        nomes: fora(o.nomes),
+        atalhos: fora(o.atalhos),
+        pontos: fora(o.pontos),
+        areas: fora(o.areas),
+        textos: fora(o.textos),
+        linhas: fora(o.linhas),
+        circulos: fora(o.circulos),
+        ocultos: [...new Set([...(o.ocultos ?? []), ...ids.filter((id) => id > 0)])],
+        ligacoes: o.ligacoes.filter(([a, b]) => !sai.has(a) && !sai.has(b)),
+      }),
+    );
     setAlterado(true);
     setTirandoCard(null);
+    setTirandoVarios(null);
+    setSelecao([]);
   };
+  const tirarCard = (id: number) => tirarCards([id]);
 
   const soltarLigacao = (e: React.PointerEvent) => {
     const p = puxando;
@@ -704,6 +794,45 @@ export const Organograma: React.FC<{
     setAlterado(true);
   };
 
+  /** Empresas e usuários do grupo, para marcar quem vê um organograma extra */
+  const abrirVariante = async (v: Omit<VarianteOrganograma, 'id'> & { id: number | null }) => {
+    try {
+      const [empresas, usuarios] = await Promise.all([listar<Empresa>('empresas'), listar<UsuarioLista>('usuarios')]);
+      setDoGrupo({
+        empresas: empresas.filter((e) => e.grupo_id === grupoId && e.ativo),
+        usuarios: usuarios.filter((u) => u.grupo_id === grupoId && u.ativo),
+      });
+      setEditandoVariante(v);
+    } catch (e: any) {
+      setErro(e.message);
+    }
+  };
+  const salvarVariante = async () => {
+    const v = editandoVariante;
+    if (!v || grupoId === undefined) return;
+    if (!v.nome.trim()) throw new Error('Informe o nome do organograma.');
+    if (v.id === null) {
+      // Novo: começa com o desenho que está na tela
+      const r = await criarVarianteOrganograma(grupoId, { nome: v.nome, empresas: v.empresas, usuarios: v.usuarios, dados: { ...org, nos: posGravar() } });
+      setEditandoVariante(null);
+      setToast('Organograma criado.');
+      return carregar(grupoId, r.id);
+    }
+    await salvarVarianteOrganograma(grupoId, { ...v, id: v.id });
+    setVariantes((l) => l.map((x) => (x.id === v.id ? { ...v, id: v.id! } : x)));
+    setEditandoVariante(null);
+  };
+  const trocarVariante = (v: number) => {
+    if (alterado) return setErro('Grave ou descarte as alterações antes de trocar de organograma.');
+    if (v < 0) return abrirVariante({ id: null, nome: '', empresas: [], usuarios: [] });
+    carregar(grupoId, v);
+  };
+  const posGravar = () =>
+    Object.fromEntries(
+      Object.entries(pos)
+        .filter(([, v]) => v.w)
+        .map(([k, v]) => [k, { x: v.x, y: v.y }]),
+    );
   const gravar = async () => {
     if (grupoId === undefined) return;
     setGravando(true);
@@ -714,17 +843,22 @@ export const Organograma: React.FC<{
           .filter(([, v]) => v.w)
           .map(([k, v]) => [k, { x: v.x, y: v.y }]),
       );
-      await gravarOrganograma(grupoId, {
-        nos,
-        ligacoes: org.ligacoes,
-        nomes: org.nomes ?? {},
-        atalhos: org.atalhos ?? {},
-        pontos: org.pontos ?? {},
-        areas: org.areas ?? {},
-        textos: org.textos ?? {},
-        linhas: org.linhas ?? {},
-        circulos: org.circulos ?? {},
-      });
+      await gravarOrganograma(
+        grupoId,
+        {
+          nos,
+          ligacoes: org.ligacoes,
+          nomes: org.nomes ?? {},
+          atalhos: org.atalhos ?? {},
+          pontos: org.pontos ?? {},
+          areas: org.areas ?? {},
+          textos: org.textos ?? {},
+          linhas: org.linhas ?? {},
+          circulos: org.circulos ?? {},
+          ocultos: org.ocultos ?? [],
+        },
+        varianteId,
+      );
       setOrg((o) => ({ ...o, nos }));
       setAlterado(false);
       setToast('Organograma gravado.');
@@ -775,7 +909,7 @@ export const Organograma: React.FC<{
   );
 
   const visiveis = todos ?? [];
-  const existe = (id: number) => (id < 0 ? !!org.nomes?.[id] || !!(org.pontos?.[id] && pos[id]) : visiveis.some((m) => m.id === id));
+  const existe = (id: number) => (id < 0 ? !!org.nomes?.[id] || !!(org.pontos?.[id] && pos[id]) : !oculto.has(id) && visiveis.some((m) => m.id === id));
 
   return (
     <Tela
@@ -792,10 +926,10 @@ export const Organograma: React.FC<{
               {escolheGrupo && (
                 <select
                   value={grupoId ?? ''}
-                  onChange={(e) => carregar(Number(e.target.value))}
+                  onChange={(e) => (alterado ? setErro('Grave ou descarte as alterações antes de trocar de grupo.') : carregar(Number(e.target.value), 0))}
                   title="Grupo"
                   data-dica-desc="O organograma é de cada grupo"
-                  className={`${INPUT_CLASS} w-56`}
+                  className={`${INPUT_CLASS} w-max min-w-56 shrink-0 whitespace-nowrap`}
                 >
                   {grupoId !== undefined && !grupos.some((g) => g.id === grupoId) && <option value={grupoId}>Grupo {grupoId}</option>}
                   {grupos.map((g) => (
@@ -804,6 +938,46 @@ export const Organograma: React.FC<{
                     </option>
                   ))}
                 </select>
+              )}
+              <select
+                value={varianteId}
+                onChange={(e) => trocarVariante(Number(e.target.value))}
+                title="Organograma"
+                data-dica-desc="Padrão do grupo ou um organograma só para algumas empresas e usuários"
+                className={`${INPUT_CLASS} w-max min-w-52 shrink-0 whitespace-nowrap`}
+              >
+                <option value={0}>Padrão do grupo</option>
+                {variantes.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.nome}
+                  </option>
+                ))}
+                <option value={-1}>+ Novo organograma…</option>
+              </select>
+              {varianteId > 0 && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const v = variantes.find((x) => x.id === varianteId);
+                      if (v) abrirVariante({ ...v });
+                    }}
+                    title="Quem vê"
+                    data-dica-desc="Nome, empresas e usuários que veem este organograma"
+                    className={`${BOTAO_SECUNDARIO} whitespace-nowrap`}
+                  >
+                    <Users className="w-4 h-4" /> Quem vê
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTirandoVariante(true)}
+                    title="Excluir organograma"
+                    data-dica-desc="Quem usa este organograma passa a ver o padrão (da empresa ou do grupo)"
+                    className={`${BOTAO_SECUNDARIO} text-rose-600`}
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </>
               )}
               <button
                 type="button"
@@ -818,7 +992,7 @@ export const Organograma: React.FC<{
               <button
                 type="button"
                 disabled={!alterado || gravando}
-                onClick={() => carregar(grupoId)}
+                onClick={() => carregar(grupoId, varianteId)}
                 title="Descartar"
                 data-dica-desc="Volta ao organograma gravado"
                 className={BOTAO_SECUNDARIO}
@@ -862,6 +1036,13 @@ export const Organograma: React.FC<{
                 editor && ['application/x-bm-tela', 'application/x-bm-componente'].some((t) => e.dataTransfer.types.includes(t)) && e.preventDefault()
               }
               onDrop={soltarTela}
+              onContextMenu={(e) => {
+                const el = (e.target as Element).closest<HTMLElement | SVGElement>('[data-modulo],[data-comp]');
+                const id = Number(el?.dataset.modulo ?? el?.dataset.comp);
+                if (!editor || !id) return;
+                e.preventDefault();
+                setMenuCard({ id, x: e.clientX, y: e.clientY });
+              }}
               className="relative select-none"
               style={{
                 width: largura,
@@ -934,7 +1115,7 @@ export const Organograma: React.FC<{
                 if (!a) return;
                 if (!a.mexeu && Math.hypot(p.x - a.x0, p.y - a.y0) < 4) return;
                 a.mexeu = true;
-                mover(a.inicio, p.x - a.x0, p.y - a.y0);
+                mover(a.inicio, p.x - a.x0, p.y - a.y0, a.comps);
               }}
               // Laço: começa no espaço vazio (não num card, bolinha ou linha)
               onPointerDown={(e) => {
@@ -960,12 +1141,22 @@ export const Organograma: React.FC<{
                   const [x1, x2] = [Math.min(laco.x0, laco.x), Math.max(laco.x0, laco.x)];
                   const [y1, y2] = [Math.min(laco.y0, laco.y), Math.max(laco.y0, laco.y)];
                   const pequeno = x2 - x1 < 4 && y2 - y1 < 4;
+                  const toca = (c: { x: number; y: number; w: number; h: number }) => c.x < x2 && c.x + c.w > x1 && c.y < y2 && c.y + c.h > y1;
                   setSelecao(
                     pequeno
                       ? []
-                      : Object.entries(pos)
-                          .filter(([, c]) => c.w && c.x < x2 && c.x + c.w > x1 && c.y < y2 && c.y + c.h > y1)
-                          .map(([k]) => +k),
+                      : [
+                          ...Object.entries(pos).filter(([, c]) => c.w && toca(c)),
+                          // Grupo só quando o laço pega ele inteiro (senão marcaria o grupo ao laçar os cards de dentro)
+                          ...Object.entries(org.areas ?? {}).filter(([, g]) => g.x >= x1 && g.x + g.w <= x2 && g.y >= y1 && g.y + g.h <= y2),
+                          ...Object.entries(org.circulos ?? {}).filter(([, c]) => toca(c)),
+                          ...Object.entries(org.linhas ?? {}).filter(([, l]) =>
+                            toca({ x: Math.min(l.x1, l.x2), y: Math.min(l.y1, l.y2), w: Math.abs(l.x2 - l.x1) || 1, h: Math.abs(l.y2 - l.y1) || 1 }),
+                          ),
+                          ...Object.keys(org.textos ?? {})
+                            .map((k) => [k, document.querySelector<HTMLElement>(`[data-comp="${k}"]`)] as const)
+                            .filter(([, el]) => el && toca({ x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight })),
+                        ].map(([k]) => +k),
                   );
                   setLaco(null);
                 }
@@ -978,11 +1169,12 @@ export const Organograma: React.FC<{
                 return (
                   <div
                     key={k}
-                    className={`group absolute rounded-xl border pointer-events-none ${fundo}`}
+                    className={`group absolute rounded-xl border pointer-events-none ${fundo} ${marca(+k)}`}
                     style={{ left: g.x, top: g.y, width: g.w, height: g.h }}
                   >
                     <div
                       onPointerDown={(e) => pegarArea(e, +k, 'mover')}
+                      data-comp={k}
                       onDoubleClick={() => editor && setEditandoArea({ id: +k, nome: g.nome, cor: g.cor })}
                       title={g.nome || 'Grupo'}
                       data-dica-desc={editor ? 'Arraste para mover o grupo com os cards de dentro; duplo clique muda o nome e a cor' : undefined}
@@ -1019,7 +1211,7 @@ export const Organograma: React.FC<{
                   const [cx, cy, rx, ry] = [c.x + c.w / 2, c.y + c.h / 2, c.w / 2, c.h / 2];
                   return (
                     <g key={k}>
-                      {circuloAtivo === +k && (
+                      {(circuloAtivo === +k || selecao.includes(+k)) && (
                         <ellipse cx={cx} cy={cy} rx={rx} ry={ry} fill="none" stroke="#3b82f6" strokeOpacity={0.35} strokeWidth={c.espessura + 6} />
                       )}
                       <ellipse
@@ -1044,6 +1236,7 @@ export const Organograma: React.FC<{
                           className="cursor-grab active:cursor-grabbing"
                           style={{ pointerEvents: 'stroke', touchAction: 'none' }}
                           onPointerDown={(e) => pegarCirculo(e, +k, 'mover')}
+                          data-comp={k}
                           onDoubleClick={() => setEditandoCirculo({ id: +k, espessura: c.espessura, cor: c.cor, preenchido: !!c.preenchido })}
                         >
                           <title>Círculo: arraste o contorno para mover; duplo clique muda o contorno, a cor e o preenchimento</title>
@@ -1088,7 +1281,7 @@ export const Organograma: React.FC<{
                   const [bx, by] = [l.x2 - ux * s, l.y2 - uy * s];
                   return (
                     <g key={k}>
-                      {linhaAtiva === +k && (
+                      {(linhaAtiva === +k || selecao.includes(+k)) && (
                         <line
                           x1={l.x1}
                           y1={l.y1}
@@ -1123,6 +1316,7 @@ export const Organograma: React.FC<{
                           className="cursor-grab active:cursor-grabbing"
                           style={{ pointerEvents: 'stroke', touchAction: 'none' }}
                           onPointerDown={(e) => pegarLinha(e, +k, 'mover')}
+                          data-comp={k}
                           onDoubleClick={() => setEditandoLinha({ id: +k, espessura: l.espessura, cor: l.cor })}
                         >
                           <title>{l.seta ? 'Seta' : 'Linha'}: arraste para mover; duplo clique muda a espessura e a cor</title>
@@ -1167,6 +1361,7 @@ export const Organograma: React.FC<{
               {Object.entries(org.textos ?? {}).map(([k, t]) => (
                 <div
                   key={k}
+                  data-comp={k}
                   onPointerDown={(e) => {
                     if (!editor || e.button !== 0 || (e.target as HTMLElement).closest('button')) return;
                     e.stopPropagation();
@@ -1177,7 +1372,7 @@ export const Organograma: React.FC<{
                   onDoubleClick={() => editor && setEditandoTexto({ id: +k, texto: t.texto, tamanho: t.tamanho, fonte: t.fonte, cor: t.cor })}
                   title={editor ? 'Texto' : undefined}
                   data-dica-desc={editor ? 'Arraste para mover; duplo clique edita o texto, o tamanho, a fonte e a cor' : undefined}
-                  className={`group absolute whitespace-pre leading-tight ${editor ? 'cursor-grab active:cursor-grabbing hover:outline hover:outline-1 hover:outline-dashed hover:outline-stone-300 rounded-sm' : ''}`}
+                  className={`group absolute whitespace-pre leading-tight ${marca(+k)} ${editor ? 'cursor-grab active:cursor-grabbing hover:outline hover:outline-1 hover:outline-dashed hover:outline-stone-300 rounded-sm' : ''}`}
                   style={{ left: t.x, top: t.y, fontSize: t.tamanho, fontFamily: FONTES_TEXTO[t.fonte]?.[1], color: t.cor, touchAction: 'none' }}
                 >
                   {t.texto}
@@ -1277,6 +1472,7 @@ export const Organograma: React.FC<{
               {visiveis.map((m) => {
                 const { Icone, fundo, texto } = visualApp(m.sigla);
                 const p = pos[m.id];
+                if (!p) return null;
                 if (m.pai_id > 0)
                   return (
                     <div
@@ -1352,16 +1548,16 @@ export const Organograma: React.FC<{
                       key={k}
                       data-modulo={cid}
                       onPointerDown={(e) => iniciarArrasto(e, cid)}
-                      onPointerUp={() => editor && !bloq.has(mod.id) && soltarCard(mod, at.ir)}
-                      onClick={() => !editor && !bloq.has(mod.id) && onAbrir(mod, at.ir).catch((err) => setErro(err.message))}
+                      onPointerUp={() => editor && !desativado(cid) && soltarCard(mod, at.ir)}
+                      onClick={() => !editor && !desativado(cid) && onAbrir(mod, at.ir).catch((err) => setErro(err.message))}
                       onDoubleClick={() => editor && setNomeando({ id: cid, nome })}
                       title={nome}
                       data-dica-desc={
-                        bloq.has(mod.id)
+                        desativado(cid)
                           ? `${mod.descricao}: não liberado para você`
                           : `${mod.descricao} › ${at.ir}: clique para abrir${editor ? '; duplo clique renomeia; arraste para mudar de lugar' : ''}`
                       }
-                      className={`group absolute ${marca(cid)} ${bloq.has(mod.id) ? DESATIVADO : ''} bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-md px-1.5 flex items-center gap-1.5 hover:border-blue-400 dark:hover:border-blue-500 transition-colors ${editor ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'}`}
+                      className={`group absolute ${marca(cid)} ${desativado(cid) ? DESATIVADO : ''} bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-md px-1.5 flex items-center gap-1.5 hover:border-blue-400 dark:hover:border-blue-500 transition-colors ${editor ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'}`}
                       style={{ left: p.x, top: p.y, width: p.w, height: p.h, touchAction: 'none' }}
                     >
                       <IconeTela className={`w-4 h-4 shrink-0 ${texto}`} />
@@ -1443,6 +1639,32 @@ export const Organograma: React.FC<{
                     </div>
                   );
                 })}
+              {visiveis.some((m) => oculto.has(m.id)) && (
+                <>
+                  <div className="px-3 pt-3 pb-2 mt-2 border-t border-stone-100 dark:border-stone-800">
+                    <div className="text-[10px] font-semibold uppercase tracking-wider text-stone-400">Fora do desenho</div>
+                    <div className="text-[11px] text-stone-500 dark:text-stone-400 mt-0.5">Clique para o módulo voltar ao desenho.</div>
+                  </div>
+                  {visiveis
+                    .filter((m) => oculto.has(m.id))
+                    .map((m) => {
+                      const { Icone, texto } = visualApp(m.sigla);
+                      return (
+                        <button
+                          key={m.id}
+                          type="button"
+                          onClick={() => (setOrg((o) => ({ ...o, ocultos: (o.ocultos ?? []).filter((x) => x !== m.id) })), setAlterado(true))}
+                          title={m.descricao}
+                          data-dica-desc="Volta ao desenho (na fileira do alto, ou pendurado no pai)"
+                          className="mx-2 my-1 w-[calc(100%-1rem)] px-2 py-1.5 flex items-center gap-1.5 rounded-lg border border-dashed border-stone-300 dark:border-stone-700 text-xs text-stone-500 dark:text-stone-400 hover:border-blue-300 dark:hover:border-blue-800 cursor-pointer"
+                        >
+                          <Icone className={`w-3.5 h-3.5 shrink-0 ${texto}`} />
+                          <span className="truncate">{m.descricao}</span>
+                        </button>
+                      );
+                    })}
+                </>
+              )}
               <div className="px-3 pt-3 pb-2 mt-2 border-t border-stone-100 dark:border-stone-800">
                 <div className="text-[10px] font-semibold uppercase tracking-wider text-stone-400">Componentes</div>
                 <div className="text-[11px] text-stone-500 dark:text-stone-400 mt-0.5">Arraste até o desenho (ou clique).</div>
@@ -1794,6 +2016,84 @@ export const Organograma: React.FC<{
           }}
         />
       )}
+      {editandoVariante && doGrupo && (
+        <ConfirmDialog
+          titulo={editandoVariante.id === null ? 'Novo organograma' : 'Quem vê este organograma'}
+          mensagem={
+            editandoVariante.id === null
+              ? 'Começa com o desenho que está na tela. Quem for marcado vê este organograma em vez do padrão do grupo.'
+              : 'O usuário marcado vê este organograma; os outros usuários das empresas marcadas (empresa principal) também. Quem não estiver marcado vê o padrão.'
+          }
+          confirmar="Salvar"
+          tom="normal"
+          onCancelar={() => setEditandoVariante(null)}
+          onConfirmar={salvarVariante}
+        >
+          <input
+            autoFocus
+            maxLength={60}
+            value={editandoVariante.nome}
+            onChange={(e) => setEditandoVariante({ ...editandoVariante, nome: e.target.value })}
+            onFocus={(e) => e.target.select()}
+            placeholder="Nome (ex.: Lojas, Matriz)"
+            data-obrigatorio
+            className={`${INPUT_CLASS} w-full`}
+          />
+          {(
+            [
+              ['Empresas', doGrupo.empresas.map((e) => [e.id, e.nome_fantasia || e.razao_social] as const), 'empresas'],
+              ['Usuários', doGrupo.usuarios.map((u) => [u.id, u.nome ? `${u.nome} (${u.login})` : u.login] as const), 'usuarios'],
+            ] as const
+          ).map(([titulo, itens, campo]) => (
+            <div key={campo} className="mt-3">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-stone-400 mb-1">{titulo}</div>
+              <div className="max-h-40 overflow-y-auto rounded-md border border-stone-200 dark:border-stone-700 divide-y divide-stone-100 dark:divide-stone-800">
+                {!itens.length && <div className="px-2 py-1.5 text-xs text-stone-400">Nenhum no grupo.</div>}
+                {itens.map(([id, nome]) => {
+                  const outro = variantes.find((v) => v.id !== editandoVariante.id && v[campo].includes(id));
+                  const marcado = editandoVariante[campo].includes(id);
+                  return (
+                    <div key={id} className="px-2 py-1 flex items-center gap-2 text-xs text-stone-700 dark:text-stone-200">
+                      <Toggle
+                        size="sm"
+                        checked={marcado}
+                        disabled={!!outro}
+                        onChange={(v) =>
+                          setEditandoVariante({
+                            ...editandoVariante,
+                            [campo]: v ? [...editandoVariante[campo], id] : editandoVariante[campo].filter((x) => x !== id),
+                          })
+                        }
+                        label={
+                          <span className={outro ? 'text-stone-400' : ''}>
+                            {nome}
+                            {outro && <span className="ml-1 text-[10px]">(em "{outro.nome}")</span>}
+                          </span>
+                        }
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </ConfirmDialog>
+      )}
+      {tirandoVariante && grupoId !== undefined && (
+        <ConfirmDialog
+          titulo="Excluir organograma"
+          mensagem={`O organograma "${variantes.find((v) => v.id === varianteId)?.nome}" é apagado; quem o usava passa a ver o padrão (da empresa ou do grupo).`}
+          confirmar="Excluir"
+          tom="perigo"
+          onCancelar={() => setTirandoVariante(false)}
+          onConfirmar={async () => {
+            await excluirVarianteOrganograma(grupoId, varianteId);
+            setTirandoVariante(false);
+            setAlterado(false);
+            await carregar(grupoId, 0);
+          }}
+        />
+      )}
       {criandoPadrao && (
         <ConfirmDialog
           titulo="Criar Padrão"
@@ -1804,13 +2104,50 @@ export const Organograma: React.FC<{
           onConfirmar={criarPadrao}
         />
       )}
+      {menuCard && (
+        <div
+          onPointerDown={(e) => e.stopPropagation()}
+          className="fixed z-50 min-w-36 py-1 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 shadow-lg"
+          style={{ left: Math.min(menuCard.x, window.innerWidth - 160), top: Math.min(menuCard.y, window.innerHeight - 50) }}
+        >
+          <button
+            type="button"
+            onClick={() => {
+              // Card marcado junto com outros: deleta todos os marcados
+              if (selecao.length > 1 && selecao.includes(menuCard.id)) setTirandoVarios(selecao);
+              else if (pos[menuCard.id]) setTirandoCard(menuCard.id);
+              else setTirandoVarios([menuCard.id]); // grupo, texto, linha ou círculo
+              setMenuCard(null);
+            }}
+            className="w-full px-3 py-1.5 flex items-center gap-2 text-left text-xs text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
+          >
+            <Trash2 className="w-3.5 h-3.5" /> Deletar
+          </button>
+        </div>
+      )}
+      {tirandoVarios && (
+        <ConfirmDialog
+          titulo={tirandoVarios.length > 1 ? 'Remover marcados' : 'Remover'}
+          mensagem={
+            tirandoVarios.length > 1
+              ? `Os ${tirandoVarios.length} itens marcados (e as ligações dos cards) saem deste organograma; os módulos voltam pela paleta, em "Fora do desenho" (vale ao gravar).`
+              : 'O item sai do organograma (vale ao gravar).'
+          }
+          confirmar="Remover"
+          tom="perigo"
+          onCancelar={() => setTirandoVarios(null)}
+          onConfirmar={() => tirarCards(tirandoVarios)}
+        />
+      )}
       {tirandoCard !== null && (
         <ConfirmDialog
           titulo={org.pontos?.[tirandoCard] ? 'Remover ponto' : 'Remover card'}
           mensagem={
             org.pontos?.[tirandoCard]
               ? 'O ponto de ligação e as linhas que saem dele saem do organograma (vale ao gravar).'
-              : `O card "${org.nomes?.[tirandoCard]}" e as ligações dele saem do organograma (vale ao gravar).`
+              : tirandoCard > 0
+                ? `O módulo "${visiveis.find((m) => m.id === tirandoCard)?.descricao}" e as ligações dele saem deste organograma; ele volta pela paleta, em "Fora do desenho" (vale ao gravar).`
+                : `O card "${org.nomes?.[tirandoCard]}" e as ligações dele saem do organograma (vale ao gravar).`
           }
           confirmar="Remover"
           tom="perigo"

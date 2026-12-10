@@ -2,6 +2,13 @@
 
 Mais recente primeiro. PATCH a cada envio ao GitHub; MAJOR/MINOR só quando pedido.
 
+## 0.1.25 — 2026-12-10
+
+- Perfis de cada grupo de empresas (o admin cuida dos do grupo dele): em cada perfil, os módulos que o usuário abre e as opções do menu de cada módulo (script D:/projetos/sqls/2026-12-10_perfis_por_grupo.sql, com reversão).
+- Lançador e organograma seguem o perfil do usuário; o perfil do usuário precisa ser do grupo dele.
+- Organograma: desenhos por empresa e por usuário (select "Organograma", "Quem vê"); botão direito no card com "Deletar" (também os marcados pelo laço, que agora pega grupos, textos, linhas e círculos); módulo deletado volta pela seção "Fora do desenho".
+- Grupos: ação "Usuários" abre os usuários do grupo; listas no padrão BMsoft (olho e modo botões na coluna Ações, menu "..." com mais de 4 ações).
+
 ## 0.1.24 — 2026-12-10
 
 - Organograma: módulos do desenho que o usuário não pode abrir aparecem no lugar deles, bem clarinhos e sem clique, com as telas e as ligações deles (antes sumiam e as telas viravam cards soltos).

@@ -67,13 +67,44 @@ export interface DadosOrganograma {
   linhas?: Record<string, { x1: number; y1: number; x2: number; y2: number; espessura: number; cor: string; seta?: boolean }>;
   /** Círculos (id negativo): caixa (x, y, w, h) da elipse, contorno de 0 (sem borda) a 20 px, cor (#rrggbb) e preenchido (fundo na cor, bem fraco) */
   circulos?: Record<string, { x: number; y: number; w: number; h: number; espessura: number; cor: string; preenchido?: boolean }>;
+  /** módulos tirados do desenho (botão direito → Deletar); voltam pela paleta */
+  ocultos?: number[];
 }
 export type FonteTexto = 'padrao' | 'serifada' | 'mono' | 'manuscrita';
 /** Cores dos grupos do organograma (a lista e as classes ficam no Organograma.tsx; o servidor confere a lista) */
 export type CorArea = 'azul' | 'verde' | 'ambar' | 'rosa' | 'violeta' | 'ciano' | 'laranja' | 'cinza';
 /** grupo: só o super escolhe; os outros recebem o do próprio grupo */
-export const lerOrganograma = (grupo?: number) => get<{ grupo_id: number; organograma: DadosOrganograma | null; bloqueados?: Pick<Modulo, 'id' | 'pai_id' | 'sigla' | 'descricao'>[] }>(`/api/organograma${grupo !== undefined ? `?grupo=${grupo}` : ''}`);
-export const gravarOrganograma = (grupo: number, dados: DadosOrganograma) => chamar<void>('PUT', `/api/organograma?grupo=${grupo}`, dados);
+/** Organograma extra do grupo: quem vê (empresas pela empresa principal do usuário, e usuários marcados) */
+export interface VarianteOrganograma {
+  id: number;
+  nome: string;
+  empresas: number[];
+  usuarios: number[];
+}
+const consultaOrganograma = (grupo?: number, variante?: number) => {
+  const q = new URLSearchParams();
+  if (grupo !== undefined) q.set('grupo', String(grupo));
+  if (variante !== undefined) q.set('variante', String(variante));
+  return q.size ? `?${q}` : '';
+};
+/** variante: o organograma a editar (0 = padrão do grupo); sem ela, o que este usuário vê */
+export const lerOrganograma = (grupo?: number, variante?: number) =>
+  get<{
+    grupo_id: number;
+    variante: number;
+    organograma: DadosOrganograma | null;
+    bloqueados?: Pick<Modulo, 'id' | 'pai_id' | 'sigla' | 'descricao'>[];
+    variantes?: VarianteOrganograma[];
+    /** opções do menu que o perfil do operador libera, por módulo (módulo fora = todas) */
+    telas?: Record<string, string[]>;
+  }>(`/api/organograma${consultaOrganograma(grupo, variante)}`);
+export const gravarOrganograma = (grupo: number, dados: DadosOrganograma, variante = 0) =>
+  chamar<void>('PUT', `/api/organograma${consultaOrganograma(grupo, variante)}`, dados);
+export const criarVarianteOrganograma = (grupo: number, dados: Omit<VarianteOrganograma, 'id'> & { dados: DadosOrganograma }) =>
+  chamar<{ id: number }>('POST', `/api/organograma/variantes${consultaOrganograma(grupo)}`, dados);
+export const salvarVarianteOrganograma = (grupo: number, v: VarianteOrganograma) =>
+  chamar<void>('PUT', `/api/organograma/variantes/${v.id}${consultaOrganograma(grupo)}`, v);
+export const excluirVarianteOrganograma = (grupo: number, id: number) => chamar<void>('DELETE', `/api/organograma/variantes/${id}${consultaOrganograma(grupo)}`);
 export const minhaLogo = () => get<{ imagem: string | null }>('/api/logo');
 export const excluirCadastro = (cadastro: Cadastro, id: number) => chamar<void>('DELETE', `/api/${cadastro}/${id}`);
 

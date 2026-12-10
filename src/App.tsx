@@ -53,9 +53,11 @@ export default function App() {
   // Grupo escolhido em Grupos > Empresas ou Configurações: telas sem item no menu, sempre de um grupo; navegar pelo menu fecha
   const [grupoEmpresas, setGrupoEmpresas] = useState<Grupo | null>(null);
   const [grupoConfig, setGrupoConfig] = useState<Grupo | null>(null);
+  const [grupoUsuarios, setGrupoUsuarios] = useState<Grupo | null>(null);
   const navegar = (tab: string) => {
     setGrupoEmpresas(null);
     setGrupoConfig(null);
+    setGrupoUsuarios(null);
     setActiveTab(tab);
   };
 
@@ -202,13 +204,15 @@ export default function App() {
             {tela === 'grupos' &&
               (grupoEmpresas ? (
                 <Empresas usuario={usuario} grupo={grupoEmpresas} onVoltar={() => setGrupoEmpresas(null)} />
+              ) : grupoUsuarios ? (
+                <Usuarios usuario={usuario} grupo={grupoUsuarios} onVoltar={() => setGrupoUsuarios(null)} />
               ) : grupoConfig ? (
                 <Configuracoes usuario={usuario} grupo={grupoConfig} onVoltar={() => setGrupoConfig(null)} />
               ) : (
-                <Grupos usuario={usuario} onEmpresas={setGrupoEmpresas} onConfiguracoes={setGrupoConfig} />
+                <Grupos usuario={usuario} onEmpresas={setGrupoEmpresas} onUsuarios={setGrupoUsuarios} onConfiguracoes={setGrupoConfig} />
               ))}
             {tela === 'usuarios' && <Usuarios usuario={usuario} />}
-            {tela === 'perfis' && <Perfis />}
+            {tela === 'perfis' && <Perfis usuario={usuario} />}
             {tela === 'desenvolvedor' && <Desenvolvedor />}
             {tela === 'modulos' && <Modulos onAbrir={abrirModulo} />}
             {tela === 'organograma' && <Organograma usuario={usuario} onAbrir={abrirModulo} />}

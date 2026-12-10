@@ -158,6 +158,20 @@ async function liberadosEmpresas(usuarioId: number): Promise<number[][]> {
 }
 
 /**
+ * Acessos do perfil do operador (nível user; admin e super veem tudo): { <modulo_id>: '*' | [opções do menu] }.
+ * null = sem restrição (sem perfil, ou perfil ainda sem acessos marcados). Módulo fora do objeto = bloqueado.
+ * Os módulos leem a mesma coluna (server/moduloLiberado.ts e o menu de cada um): mudou a regra, mude lá também.
+ */
+async function acessosDoPerfil(usuarioId: number): Promise<Record<string, '*' | string[]> | null> {
+  const [[p]] = await pool.query<Linha[]>(
+    "SELECT p.acessos FROM sys_usuarios u JOIN sys_perfis p ON p.id = u.perfil_id WHERE u.id = ? AND u.nivel = 'user'",
+    [usuarioId],
+  );
+  const a = typeof p?.acessos === 'string' ? JSON.parse(p.acessos) : p?.acessos;
+  return a && typeof a === 'object' ? a : null;
+}
+
+/**
  * Módulos do lançador. Super: todos. Admin: os liberados para alguma das empresas dele. Operador (user): desses, os
  * liberados no cadastro dele. Liberar um módulo traz os filhos dele e os pais (para chegar até eles); lista vazia =
  * todos. Só esconde: quem recusa o acesso pelo endereço é cada módulo (server/moduloLiberado.ts), com a mesma regra.
@@ -185,13 +199,135 @@ async function modulosDoUsuario(res: Response): Promise<Linha[]> {
   const empresas = await liberadosEmpresas(eu.id);
   // Uma empresa sem restrição já libera todos
   const daEmpresa = filtrar(todos, empresas.some((l) => !l.length) ? [] : empresas.flat());
-  return filtrar(daEmpresa, eu.role === 'user' ? await liberados(eu.id) : []);
+  if (eu.role !== 'user') return daEmpresa;
+  // Operador: o perfil define os módulos; a lista do próprio usuário só tira
+  const doUsuario = filtrar(daEmpresa, await liberados(eu.id));
+  const perfil = await acessosDoPerfil(eu.id);
+  if (!perfil) return doUsuario;
+  const doPerfil = Object.keys(perfil).map(Number);
+  return doPerfil.length ? filtrar(doUsuario, doPerfil) : [];
 }
 
 /** Módulos que já abrem o banco do usuário (server/banco.ts deles). Os outros só conhecem o padrão: não abrem para quem é de outro banco */
 const COM_BANCO_POR_LOGIN = ['VEN', 'EST', 'COM', 'FIN', 'PCP', 'PDVA', 'PDV', 'CRM', 'B2B', 'REL', 'NFE', 'NFS', 'BAN'];
 
 const FALTA_EMPRESAS_MODULOS = 'Falta criar a tabela dos módulos por empresa: rode o script extras/2026-12-08_empresas_modulos.sql.';
+
+/** Confere e limpa o desenho do organograma que veio da tela (mesma regra para o padrão do grupo e os extras) */
+function limparOrganograma(b: any) {
+  const coord = (v: unknown) => {
+    const n = Math.round(Number(v));
+    if (!Number.isFinite(n) || n < 0 || n > 20000) throw new ErroApi(400, 'Posição inválida no organograma.');
+    return n;
+  };
+  const nomes: Record<string, string> = {};
+  for (const [k, v] of Object.entries((b.nomes ?? {}) as Record<string, any>)) {
+    const nome = String(v ?? '').trim().slice(0, 60);
+    if (!/^-\d+$/.test(k) || !nome) throw new ErroApi(400, 'Card inválido no organograma.');
+    nomes[k] = nome;
+  }
+  // Card de tela: abre o módulo direto numa tela do menu dele (ir validado de novo no link e no módulo)
+  const atalhos: Record<string, { modulo: number; ir: string }> = {};
+  for (const [k, v] of Object.entries((b.atalhos ?? {}) as Record<string, any>)) {
+    const ir = String(v?.ir ?? '');
+    if (!nomes[k] || !/^\/[a-z0-9_-]{1,40}$/.test(ir)) throw new ErroApi(400, 'Card de tela inválido no organograma.');
+    atalhos[k] = { modulo: id(v?.modulo, 'Módulo'), ir };
+  }
+  const nos: Record<string, { x: number; y: number }> = {};
+  for (const [k, v] of Object.entries((b.nos ?? {}) as Record<string, any>)) {
+    if (!/^\d+$/.test(k) && !nomes[k]) throw new ErroApi(400, 'Módulo inválido no organograma.');
+    nos[k] = { x: coord(v?.x), y: coord(v?.y) };
+  }
+  if (Object.keys(nos).length > 500) throw new ErroApi(400, 'Módulos demais no organograma.');
+  const pontos: Record<string, { em: [number, number]; t: number }> = {};
+  for (const [k, v] of Object.entries((b.pontos ?? {}) as Record<string, any>)) {
+    const em = Array.isArray(v?.em) ? [Number(v.em[0]), Number(v.em[1])] : [];
+    const t = Number(v?.t);
+    if (!/^-\d+$/.test(k) || nomes[k] || em.length !== 2 || !em.every(Number.isInteger) || !(t >= 0 && t <= 1))
+      throw new ErroApi(400, 'Ponto de ligação inválido no organograma.');
+    pontos[k] = { em: em as [number, number], t };
+  }
+  if (Object.keys(pontos).length > 500) throw new ErroApi(400, 'Pontos de ligação demais no organograma.');
+  // Grupos: retângulo com nome e cor por trás dos cards (departamentos, por exemplo)
+  const CORES_AREA = ['azul', 'verde', 'ambar', 'rosa', 'violeta', 'ciano', 'laranja', 'cinza'];
+  const areas: Record<string, { x: number; y: number; w: number; h: number; nome: string; cor: string }> = {};
+  for (const [k, v] of Object.entries((b.areas ?? {}) as Record<string, any>)) {
+    const w = Math.round(Number(v?.w)),
+      h = Math.round(Number(v?.h));
+    if (!/^-\d+$/.test(k) || nomes[k] || pontos[k] || !CORES_AREA.includes(v?.cor) || !(w >= 40 && w <= 20000) || !(h >= 40 && h <= 20000))
+      throw new ErroApi(400, 'Grupo inválido no organograma.');
+    areas[k] = { x: coord(v?.x), y: coord(v?.y), w, h, nome: String(v?.nome ?? '').trim().slice(0, 60), cor: v.cor };
+  }
+  if (Object.keys(areas).length > 200) throw new ErroApi(400, 'Grupos demais no organograma.');
+  // Textos soltos: tamanho da fonte (8 a 96 px), fonte da lista e cor #rrggbb
+  const FONTES_TEXTO = ['padrao', 'serifada', 'mono', 'manuscrita'];
+  const textos: Record<string, { x: number; y: number; texto: string; tamanho: number; fonte: string; cor: string }> = {};
+  for (const [k, v] of Object.entries((b.textos ?? {}) as Record<string, any>)) {
+    const texto = String(v?.texto ?? '').trim().slice(0, 500);
+    const tamanho = Math.round(Number(v?.tamanho));
+    if (
+      !/^-\d+$/.test(k) || nomes[k] || pontos[k] || areas[k] || !texto || !(tamanho >= 8 && tamanho <= 96) ||
+      !FONTES_TEXTO.includes(v?.fonte) || !/^#[0-9a-fA-F]{6}$/.test(String(v?.cor))
+    )
+      throw new ErroApi(400, 'Texto inválido no organograma.');
+    textos[k] = { x: coord(v?.x), y: coord(v?.y), texto, tamanho, fonte: v.fonte, cor: v.cor };
+  }
+  if (Object.keys(textos).length > 200) throw new ErroApi(400, 'Textos demais no organograma.');
+  // Linhas soltas: de (x1, y1) a (x2, y2), espessura de 0 a 20 px e cor #rrggbb
+  const linhas: Record<string, { x1: number; y1: number; x2: number; y2: number; espessura: number; cor: string; seta?: boolean }> = {};
+  for (const [k, v] of Object.entries((b.linhas ?? {}) as Record<string, any>)) {
+    const espessura = Math.round(Number(v?.espessura));
+    if (!/^-\d+$/.test(k) || nomes[k] || pontos[k] || areas[k] || textos[k] || !(espessura >= 0 && espessura <= 20) || !/^#[0-9a-fA-F]{6}$/.test(String(v?.cor)))
+      throw new ErroApi(400, 'Linha inválida no organograma.');
+    linhas[k] = { x1: coord(v?.x1), y1: coord(v?.y1), x2: coord(v?.x2), y2: coord(v?.y2), espessura, cor: v.cor, ...(v?.seta === true && { seta: true }) };
+  }
+  if (Object.keys(linhas).length > 200) throw new ErroApi(400, 'Linhas demais no organograma.');
+  // Círculos: caixa da elipse, contorno de 0 (sem borda) a 20 px, cor #rrggbb e preenchido
+  const circulos: Record<string, { x: number; y: number; w: number; h: number; espessura: number; cor: string; preenchido?: boolean }> = {};
+  for (const [k, v] of Object.entries((b.circulos ?? {}) as Record<string, any>)) {
+    const espessura = Math.round(Number(v?.espessura));
+    const w = Math.round(Number(v?.w)),
+      h = Math.round(Number(v?.h));
+    if (
+      !/^-\d+$/.test(k) || nomes[k] || pontos[k] || areas[k] || textos[k] || linhas[k] || !(espessura >= 0 && espessura <= 20) ||
+      !/^#[0-9a-fA-F]{6}$/.test(String(v?.cor)) || !(w >= 20 && w <= 20000) || !(h >= 20 && h <= 20000)
+    )
+      throw new ErroApi(400, 'Círculo inválido no organograma.');
+    circulos[k] = { x: coord(v?.x), y: coord(v?.y), w, h, espessura, cor: v.cor, ...(v?.preenchido === true && { preenchido: true }) };
+  }
+  if (Object.keys(circulos).length > 200) throw new ErroApi(400, 'Círculos demais no organograma.');
+  const lig = Array.isArray(b.ligacoes) ? b.ligacoes : [];
+  if (lig.length > 1000) throw new ErroApi(400, 'Ligações demais no organograma.');
+  const vistas = new Set<string>();
+  const ligacoes = lig
+    // [de, para] ou [de, para, lado de saída, lado de chegada] (t, b, l, r: ligação puxada de um lado do card)
+    .map((l: unknown) => {
+      if (!Array.isArray(l)) return [];
+      const lado = (v: unknown) => /^[tblr]$/.test(String(v));
+      return [Number(l[0]), Number(l[1]), ...(lado(l[2]) ? (lado(l[3]) ? [l[2], l[3]] : [l[2]]) : [])];
+    })
+    .filter(
+      ([a, c]: any[]) => a !== c && (nos[a] || pontos[a]) && (nos[c] || pontos[c]) && !vistas.has(`${a}-${c}`) && vistas.add(`${a}-${c}`),
+    );
+  // Ponto sem a ligação em que fica sai (a tela já tira em cascata; isto só barra o que vier torto)
+  for (const k of Object.keys(pontos)) if (!vistas.has(pontos[k].em.join('-'))) delete pontos[k];
+  // Módulos tirados do desenho (botão direito → Deletar)
+  const ocultos = [...new Set((Array.isArray(b.ocultos) ? b.ocultos : []).map(Number))] as number[];
+  if (ocultos.length > 1000 || ocultos.some((m) => !Number.isInteger(m) || m <= 0)) throw new ErroApi(400, 'Módulo oculto inválido no organograma.');
+  for (const m of ocultos) delete nos[m];
+  return {
+    nos,
+    ocultos,
+    ligacoes: ligacoes.filter(([a, c]: any[]) => (nos[a] || pontos[a]) && (nos[c] || pontos[c])),
+    nomes,
+    atalhos,
+    pontos,
+    areas,
+    textos,
+    linhas,
+    circulos,
+  };
+}
 
 /** App Express com todas as rotas /api. Local: server.ts adiciona o Vite e o listen; Vercel: api/index.ts */
 export function createApp() {
@@ -271,15 +407,116 @@ export function createApp() {
     const eu = usuarioAtual(res);
     return eu.role === 'super' && req.query.grupo ? id(req.query.grupo, 'Grupo') : Number(eu.grupo_id);
   };
+  // Organogramas extras do grupo (sys_grupos.config.organogramas = { <id>: { nome, empresas: [ids], usuarios: [ids],
+  // dados } }): o usuário marcado vê o dele; senão, a empresa principal dele decide; senão, vale o padrão do grupo
+  // (config.organograma). Uma empresa ou um usuário só pode estar em um deles.
+  type Extra = { nome: string; empresas: number[]; usuarios: number[]; dados: unknown };
+  const variante = (req: Request) => {
+    const v = Number(req.query.variante ?? 0);
+    if (!Number.isInteger(v) || v < 0) throw new ErroApi(400, 'Organograma inválido.');
+    return v;
+  };
+  const lerOrganogramas = async (grupoId: number) => {
+    const [[g]] = await pool.query<Linha[]>(
+      "SELECT JSON_EXTRACT(IF(JSON_VALID(config), config, '{}'), '$.organograma') AS o, JSON_EXTRACT(IF(JSON_VALID(config), config, '{}'), '$.organogramas') AS v FROM sys_grupos WHERE id = ?",
+      [grupoId],
+    );
+    if (!g) throw new ErroApi(404, 'Grupo não encontrado.');
+    const json = (x: unknown) => (x ? (typeof x === 'string' ? JSON.parse(x) : x) : null);
+    return { padrao: json(g.o), extras: (json(g.v) ?? {}) as Record<string, Extra> };
+  };
+  /** Grava o desenho no padrão (variante 0) ou num extra; extras = a lista inteira (criar, renomear, apagar) */
+  const gravarOrganogramas = async (grupoId: number, v: number, dados?: unknown, extras?: Record<string, Extra>) => {
+    if (v && dados) {
+      extras ??= (await lerOrganogramas(grupoId)).extras;
+      if (!extras[v]) throw new ErroApi(404, 'Organograma não encontrado.');
+      extras[v] = { ...extras[v], dados };
+    }
+    const [r] = await pool.query<ResultSetHeader>(
+      extras
+        ? "UPDATE sys_grupos SET config = JSON_SET(IF(JSON_VALID(config), config, '{}'), '$.organogramas', CAST(? AS JSON)) WHERE id = ?"
+        : "UPDATE sys_grupos SET config = JSON_SET(IF(JSON_VALID(config), config, '{}'), '$.organograma', CAST(? AS JSON)) WHERE id = ?",
+      [JSON.stringify(extras ?? dados), grupoId],
+    );
+    if (!r.affectedRows) throw new ErroApi(404, 'Grupo não encontrado.');
+  };
+  /** Nome, empresas e usuários de um extra: do grupo, e cada empresa/usuário em um só */
+  const conferirExtra = async (grupoId: number, b: any, extras: Record<string, Extra>, proprio: number) => {
+    const nome = String(b?.nome ?? '').trim().slice(0, 60);
+    if (!nome) throw new ErroApi(400, 'Informe o nome do organograma.');
+    const ids = (v: unknown) => [...new Set((Array.isArray(v) ? v : []).map(Number).filter((n) => Number.isInteger(n) && n >= 0))];
+    const empresas = ids(b?.empresas);
+    const usuarios = ids(b?.usuarios);
+    if (empresas.length) {
+      const [e] = await pool.query<Linha[]>('SELECT id FROM sys_empresas WHERE grupo_id = ? AND id IN (?)', [grupoId, empresas]);
+      if (e.length !== empresas.length) throw new ErroApi(400, 'Empresa de outro grupo no organograma.');
+    }
+    if (usuarios.length) {
+      const [u] = await pool.query<Linha[]>('SELECT id FROM sys_usuarios WHERE grupo_id = ? AND id IN (?)', [grupoId, usuarios]);
+      if (u.length !== usuarios.length) throw new ErroApi(400, 'Usuário de outro grupo no organograma.');
+    }
+    for (const [k, v] of Object.entries(extras)) {
+      if (Number(k) === proprio) continue;
+      if (v.empresas.some((x) => empresas.includes(x))) throw new ErroApi(400, `Uma das empresas marcadas já usa o organograma "${v.nome}".`);
+      if (v.usuarios.some((x) => usuarios.includes(x))) throw new ErroApi(400, `Um dos usuários marcados já usa o organograma "${v.nome}".`);
+    }
+    return { nome, empresas, usuarios };
+  };
+  // Novo extra: já com o desenho que está na tela
+  app.post(
+    '/api/organograma/variantes',
+    rota(async (req, res) => {
+      exigirAdmin(res);
+      const grupoId = grupoDoOrganograma(req, res);
+      const { extras } = await lerOrganogramas(grupoId);
+      const meta = await conferirExtra(grupoId, req.body, extras, 0);
+      const novo = Math.max(0, ...Object.keys(extras).map(Number)) + 1;
+      await gravarOrganogramas(grupoId, 0, undefined, { ...extras, [novo]: { ...meta, dados: limparOrganograma(req.body?.dados ?? {}) } });
+      return { id: novo };
+    }),
+  );
+  app.put(
+    '/api/organograma/variantes/:id',
+    rota(async (req, res) => {
+      exigirAdmin(res);
+      const grupoId = grupoDoOrganograma(req, res);
+      const v = id(req.params.id, 'Organograma');
+      const { extras } = await lerOrganogramas(grupoId);
+      if (!extras[v]) throw new ErroApi(404, 'Organograma não encontrado.');
+      await gravarOrganogramas(grupoId, 0, undefined, { ...extras, [v]: { ...extras[v], ...(await conferirExtra(grupoId, req.body, extras, v)) } });
+    }),
+  );
+  app.delete(
+    '/api/organograma/variantes/:id',
+    rota(async (req, res) => {
+      exigirAdmin(res);
+      const grupoId = grupoDoOrganograma(req, res);
+      const v = id(req.params.id, 'Organograma');
+      const { extras } = await lerOrganogramas(grupoId);
+      if (!extras[v]) throw new ErroApi(404, 'Organograma não encontrado.');
+      delete extras[v];
+      await gravarOrganogramas(grupoId, 0, undefined, extras);
+    }),
+  );
   app.get(
     '/api/organograma',
     rota(async (req, res) => {
       const grupoId = grupoDoOrganograma(req, res);
-      const [[g]] = await pool.query<Linha[]>(
-        "SELECT JSON_EXTRACT(IF(JSON_VALID(config), config, '{}'), '$.organograma') AS o FROM sys_grupos WHERE id = ?",
-        [grupoId],
-      );
-      const organograma = g?.o ? (typeof g.o === 'string' ? JSON.parse(g.o) : g.o) : null;
+      const eu = usuarioAtual(res);
+      const { padrao, extras } = await lerOrganogramas(grupoId);
+      let atual = 0;
+      if (req.query.variante !== undefined) {
+        // Tela de desenho: o organograma escolhido (0 = padrão do grupo)
+        exigirAdmin(res);
+        atual = variante(req);
+        if (atual && !extras[atual]) throw new ErroApi(404, 'Organograma não encontrado.');
+      } else {
+        // O que este usuário vê: o marcado para ele; senão, o da empresa principal dele; senão, o padrão do grupo
+        const [[u]] = await pool.query<Linha[]>('SELECT empresa_id FROM sys_usuarios WHERE id = ?', [eu.id]);
+        const achar = (f: (v: Extra) => boolean) => Object.entries(extras).find(([, v]) => f(v))?.[0];
+        atual = Number(achar((v) => v.usuarios.includes(eu.id)) ?? achar((v) => v.empresas.includes(Number(u?.empresa_id))) ?? 0);
+      }
+      const organograma = atual ? extras[atual].dados : padrao;
       // Módulos do desenho que o usuário não pode abrir: vão só com nome e sigla (sem endereço), para aparecerem
       // desativados no lugar deles
       const liberados = new Set((await modulosDoUsuario(res)).map((m) => Number(m.id)));
@@ -290,7 +527,14 @@ export function createApp() {
       const [bloqueados] = usados.length
         ? await pool.query<Linha[]>('SELECT id, pai_id, sigla, descricao FROM sys_modulos WHERE id IN (?)', [[...new Set(usados)]])
         : [[]];
-      return { grupo_id: grupoId, organograma, bloqueados };
+      const variantes =
+        eu.role === 'admin' || eu.role === 'super'
+          ? Object.entries(extras).map(([k, v]) => ({ id: Number(k), nome: v.nome, empresas: v.empresas, usuarios: v.usuarios }))
+          : undefined;
+      // Opções do menu que o perfil libera (só os módulos com lista; "*" e sem perfil = todas): o card de tela fora dela fica desativado
+      const perfil = await acessosDoPerfil(usuarioAtual(res).id);
+      const telas = perfil ? Object.fromEntries(Object.entries(perfil).filter(([, v]) => Array.isArray(v))) : {};
+      return { grupo_id: grupoId, variante: atual, organograma, bloqueados, variantes, telas };
     }),
   );
   app.put(
@@ -298,108 +542,7 @@ export function createApp() {
     rota(async (req, res) => {
       exigirAdmin(res);
       const grupoId = grupoDoOrganograma(req, res);
-      const b = req.body || {};
-      const coord = (v: unknown) => {
-        const n = Math.round(Number(v));
-        if (!Number.isFinite(n) || n < 0 || n > 20000) throw new ErroApi(400, 'Posição inválida no organograma.');
-        return n;
-      };
-      const nomes: Record<string, string> = {};
-      for (const [k, v] of Object.entries((b.nomes ?? {}) as Record<string, any>)) {
-        const nome = String(v ?? '').trim().slice(0, 60);
-        if (!/^-\d+$/.test(k) || !nome) throw new ErroApi(400, 'Card inválido no organograma.');
-        nomes[k] = nome;
-      }
-      // Card de tela: abre o módulo direto numa tela do menu dele (ir validado de novo no link e no módulo)
-      const atalhos: Record<string, { modulo: number; ir: string }> = {};
-      for (const [k, v] of Object.entries((b.atalhos ?? {}) as Record<string, any>)) {
-        const ir = String(v?.ir ?? '');
-        if (!nomes[k] || !/^\/[a-z0-9_-]{1,40}$/.test(ir)) throw new ErroApi(400, 'Card de tela inválido no organograma.');
-        atalhos[k] = { modulo: id(v?.modulo, 'Módulo'), ir };
-      }
-      const nos: Record<string, { x: number; y: number }> = {};
-      for (const [k, v] of Object.entries((b.nos ?? {}) as Record<string, any>)) {
-        if (!/^\d+$/.test(k) && !nomes[k]) throw new ErroApi(400, 'Módulo inválido no organograma.');
-        nos[k] = { x: coord(v?.x), y: coord(v?.y) };
-      }
-      if (Object.keys(nos).length > 500) throw new ErroApi(400, 'Módulos demais no organograma.');
-      const pontos: Record<string, { em: [number, number]; t: number }> = {};
-      for (const [k, v] of Object.entries((b.pontos ?? {}) as Record<string, any>)) {
-        const em = Array.isArray(v?.em) ? [Number(v.em[0]), Number(v.em[1])] : [];
-        const t = Number(v?.t);
-        if (!/^-\d+$/.test(k) || nomes[k] || em.length !== 2 || !em.every(Number.isInteger) || !(t >= 0 && t <= 1))
-          throw new ErroApi(400, 'Ponto de ligação inválido no organograma.');
-        pontos[k] = { em: em as [number, number], t };
-      }
-      if (Object.keys(pontos).length > 500) throw new ErroApi(400, 'Pontos de ligação demais no organograma.');
-      // Grupos: retângulo com nome e cor por trás dos cards (departamentos, por exemplo)
-      const CORES_AREA = ['azul', 'verde', 'ambar', 'rosa', 'violeta', 'ciano', 'laranja', 'cinza'];
-      const areas: Record<string, { x: number; y: number; w: number; h: number; nome: string; cor: string }> = {};
-      for (const [k, v] of Object.entries((b.areas ?? {}) as Record<string, any>)) {
-        const w = Math.round(Number(v?.w)),
-          h = Math.round(Number(v?.h));
-        if (!/^-\d+$/.test(k) || nomes[k] || pontos[k] || !CORES_AREA.includes(v?.cor) || !(w >= 40 && w <= 20000) || !(h >= 40 && h <= 20000))
-          throw new ErroApi(400, 'Grupo inválido no organograma.');
-        areas[k] = { x: coord(v?.x), y: coord(v?.y), w, h, nome: String(v?.nome ?? '').trim().slice(0, 60), cor: v.cor };
-      }
-      if (Object.keys(areas).length > 200) throw new ErroApi(400, 'Grupos demais no organograma.');
-      // Textos soltos: tamanho da fonte (8 a 96 px), fonte da lista e cor #rrggbb
-      const FONTES_TEXTO = ['padrao', 'serifada', 'mono', 'manuscrita'];
-      const textos: Record<string, { x: number; y: number; texto: string; tamanho: number; fonte: string; cor: string }> = {};
-      for (const [k, v] of Object.entries((b.textos ?? {}) as Record<string, any>)) {
-        const texto = String(v?.texto ?? '').trim().slice(0, 500);
-        const tamanho = Math.round(Number(v?.tamanho));
-        if (
-          !/^-\d+$/.test(k) || nomes[k] || pontos[k] || areas[k] || !texto || !(tamanho >= 8 && tamanho <= 96) ||
-          !FONTES_TEXTO.includes(v?.fonte) || !/^#[0-9a-fA-F]{6}$/.test(String(v?.cor))
-        )
-          throw new ErroApi(400, 'Texto inválido no organograma.');
-        textos[k] = { x: coord(v?.x), y: coord(v?.y), texto, tamanho, fonte: v.fonte, cor: v.cor };
-      }
-      if (Object.keys(textos).length > 200) throw new ErroApi(400, 'Textos demais no organograma.');
-      // Linhas soltas: de (x1, y1) a (x2, y2), espessura de 0 a 20 px e cor #rrggbb
-      const linhas: Record<string, { x1: number; y1: number; x2: number; y2: number; espessura: number; cor: string; seta?: boolean }> = {};
-      for (const [k, v] of Object.entries((b.linhas ?? {}) as Record<string, any>)) {
-        const espessura = Math.round(Number(v?.espessura));
-        if (!/^-\d+$/.test(k) || nomes[k] || pontos[k] || areas[k] || textos[k] || !(espessura >= 0 && espessura <= 20) || !/^#[0-9a-fA-F]{6}$/.test(String(v?.cor)))
-          throw new ErroApi(400, 'Linha inválida no organograma.');
-        linhas[k] = { x1: coord(v?.x1), y1: coord(v?.y1), x2: coord(v?.x2), y2: coord(v?.y2), espessura, cor: v.cor, ...(v?.seta === true && { seta: true }) };
-      }
-      if (Object.keys(linhas).length > 200) throw new ErroApi(400, 'Linhas demais no organograma.');
-      // Círculos: caixa da elipse, contorno de 0 (sem borda) a 20 px, cor #rrggbb e preenchido
-      const circulos: Record<string, { x: number; y: number; w: number; h: number; espessura: number; cor: string; preenchido?: boolean }> = {};
-      for (const [k, v] of Object.entries((b.circulos ?? {}) as Record<string, any>)) {
-        const espessura = Math.round(Number(v?.espessura));
-        const w = Math.round(Number(v?.w)),
-          h = Math.round(Number(v?.h));
-        if (
-          !/^-\d+$/.test(k) || nomes[k] || pontos[k] || areas[k] || textos[k] || linhas[k] || !(espessura >= 0 && espessura <= 20) ||
-          !/^#[0-9a-fA-F]{6}$/.test(String(v?.cor)) || !(w >= 20 && w <= 20000) || !(h >= 20 && h <= 20000)
-        )
-          throw new ErroApi(400, 'Círculo inválido no organograma.');
-        circulos[k] = { x: coord(v?.x), y: coord(v?.y), w, h, espessura, cor: v.cor, ...(v?.preenchido === true && { preenchido: true }) };
-      }
-      if (Object.keys(circulos).length > 200) throw new ErroApi(400, 'Círculos demais no organograma.');
-      const lig = Array.isArray(b.ligacoes) ? b.ligacoes : [];
-      if (lig.length > 1000) throw new ErroApi(400, 'Ligações demais no organograma.');
-      const vistas = new Set<string>();
-      const ligacoes = lig
-        // [de, para] ou [de, para, lado de saída, lado de chegada] (t, b, l, r: ligação puxada de um lado do card)
-        .map((l: unknown) => {
-          if (!Array.isArray(l)) return [];
-          const lado = (v: unknown) => /^[tblr]$/.test(String(v));
-          return [Number(l[0]), Number(l[1]), ...(lado(l[2]) ? (lado(l[3]) ? [l[2], l[3]] : [l[2]]) : [])];
-        })
-        .filter(
-          ([a, c]: any[]) => a !== c && (nos[a] || pontos[a]) && (nos[c] || pontos[c]) && !vistas.has(`${a}-${c}`) && vistas.add(`${a}-${c}`),
-        );
-      // Ponto sem a ligação em que fica sai (a tela já tira em cascata; isto só barra o que vier torto)
-      for (const k of Object.keys(pontos)) if (!vistas.has(pontos[k].em.join('-'))) delete pontos[k];
-      const [r] = await pool.query<ResultSetHeader>(
-        "UPDATE sys_grupos SET config = JSON_SET(IF(JSON_VALID(config), config, '{}'), '$.organograma', CAST(? AS JSON)) WHERE id = ?",
-        [JSON.stringify({ nos, ligacoes: ligacoes.filter(([a, c]: any[]) => (nos[a] || pontos[a]) && (nos[c] || pontos[c])), nomes, atalhos, pontos, areas, textos, linhas, circulos }), grupoId],
-      );
-      if (!r.affectedRows) throw new ErroApi(404, 'Grupo não encontrado.');
+      await gravarOrganogramas(grupoId, variante(req), limparOrganograma(req.body || {}));
     }),
   );
   // Logo do topo da tela de Módulos: a da empresa principal do usuário; sem ela, a do grupo; sem nenhuma, o BMsoft (null)
@@ -1241,18 +1384,77 @@ export function createApp() {
     }),
   );
 
-  // ---------- Perfis (sem grupo: valem para todos; o admin só lê, para escolher no usuário) ----------
+  // ---------- Perfis (de cada grupo; o admin cuida dos do grupo dele) ----------
+  // acessos: { <modulo_id>: '*' | [opções do menu] } (null = tudo liberado); vale para o nível user (acessosDoPerfil)
   app.get(
     '/api/perfis',
-    rota(async () => (await pool.query<Linha[]>('SELECT p.id, p.nome, p.descricao, (SELECT COUNT(*) FROM sys_usuarios u WHERE u.perfil_id = p.id) AS usuarios FROM sys_perfis p ORDER BY p.nome'))[0]),
+    rota(async (_req, res) => {
+      exigirAdmin(res);
+      const f = doGrupo(res, 'p.grupo_id');
+      return (
+        await pool.query<Linha[]>(
+          `SELECT p.id, p.grupo_id, g.nome AS grupo_nome, p.nome, p.descricao, p.acessos,
+                  (SELECT COUNT(*) FROM sys_usuarios u WHERE u.perfil_id = p.id) AS usuarios
+             FROM sys_perfis p LEFT JOIN sys_grupos g ON g.id = p.grupo_id
+            WHERE ${f.sql} ORDER BY g.nome, p.nome`,
+          f.params,
+        )
+      )[0];
+    }),
   );
-  gravacao('perfis', 'sys_perfis', (b) => ({ nome: texto(b.nome, 'Nome do perfil', 60, true), descricao: opcional(b.descricao, 'Descrição', 255) }));
+  /** Confere os acessos vindos da tela: módulos que existem e opções do menu (as chaves do TELAS_MODULOS) */
+  const lerAcessos = async (v: unknown): Promise<string | null> => {
+    if (v == null) return null;
+    if (typeof v !== 'object' || Array.isArray(v)) throw new ErroApi(400, 'Acessos do perfil inválidos.');
+    const ids = Object.keys(v).map(Number);
+    if (ids.length > 500 || ids.some((m) => !Number.isInteger(m) || m <= 0)) throw new ErroApi(400, 'Módulo inválido nos acessos do perfil.');
+    if (ids.length) {
+      const [l] = await pool.query<Linha[]>('SELECT id FROM sys_modulos WHERE id IN (?)', [ids]);
+      if (l.length !== ids.length) throw new ErroApi(400, 'Módulo inexistente nos acessos do perfil.');
+    }
+    const a: Record<string, '*' | string[]> = {};
+    for (const [k, opcoes] of Object.entries(v as Record<string, unknown>)) {
+      if (opcoes === '*') a[k] = '*';
+      else if (Array.isArray(opcoes) && opcoes.length <= 200 && opcoes.every((o) => typeof o === 'string' && /^[\w\/?=&.-]{1,100}$/.test(o)))
+        a[k] = [...new Set(opcoes as string[])];
+      else throw new ErroApi(400, 'Opção de menu inválida nos acessos do perfil.');
+    }
+    return JSON.stringify(a);
+  };
+  const gravarPerfil = async (codigo: number | null, b: Record<string, unknown>, res: Response) => {
+    exigirAdmin(res);
+    const dados = {
+      grupo_id: grupoPermitido(res, id(b.grupo_id, 'Grupo')),
+      nome: texto(b.nome, 'Nome do perfil', 60, true),
+      descricao: opcional(b.descricao, 'Descrição', 255),
+      acessos: await lerAcessos(b.acessos),
+    };
+    try {
+      if (codigo === null) return { id: (await pool.query<ResultSetHeader>('INSERT INTO sys_perfis SET ?', [dados]))[0].insertId };
+      const f = doGrupo(res, 'grupo_id');
+      const [[antes]] = await pool.query<Linha[]>(`SELECT grupo_id FROM sys_perfis WHERE id = ? AND ${f.sql}`, [codigo, ...f.params]);
+      if (!antes) throw new ErroApi(404, 'Perfil não encontrado.');
+      // Trocar de grupo com usuário de outro grupo no perfil deixaria o usuário com perfil alheio
+      if (Number(antes.grupo_id) !== dados.grupo_id) {
+        const [[u]] = await pool.query<Linha[]>('SELECT COUNT(*) AS n FROM sys_usuarios WHERE perfil_id = ?', [codigo]);
+        if (Number(u.n)) throw new ErroApi(400, 'O perfil tem usuários: não dá para trocar o grupo dele.');
+      }
+      await pool.query('UPDATE sys_perfis SET ? WHERE id = ?', [dados, codigo]);
+      return { id: codigo };
+    } catch (err) {
+      if ((err as { code?: string }).code === 'ER_DUP_ENTRY') throw new ErroApi(400, 'Já existe um perfil com esse nome no grupo.');
+      throw err;
+    }
+  };
+  app.post('/api/perfis', rota(async (req, res) => gravarPerfil(null, req.body || {}, res)));
+  app.put('/api/perfis/:id', rota(async (req, res) => gravarPerfil(id(req.params.id), req.body || {}, res)));
   // Sem coluna ativo: apaga de verdade; em uso por usuário, a chave estrangeira recusa
   app.delete(
     '/api/perfis/:id',
     rota(async (req, res) => {
-      exigirSuper(res);
-      const [r] = await pool.query<ResultSetHeader>('DELETE FROM sys_perfis WHERE id = ?', [id(req.params.id)]);
+      exigirAdmin(res);
+      const f = doGrupo(res, 'grupo_id');
+      const [r] = await pool.query<ResultSetHeader>(`DELETE FROM sys_perfis WHERE id = ? AND ${f.sql}`, [id(req.params.id), ...f.params]);
       if (!r.affectedRows) throw new ErroApi(404, 'Perfil não encontrado.');
     }),
   );
@@ -1351,6 +1553,10 @@ export function createApp() {
       await conn.beginTransaction();
       const [doGrupo] = await conn.query<Linha[]>('SELECT id FROM sys_empresas WHERE grupo_id = ? AND id IN (?)', [dados.grupo_id, usadas]);
       if (doGrupo.length !== usadas.length) throw new ErroApi(400, 'A empresa principal e as empresas liberadas precisam ser do grupo do usuário.');
+      if (dados.perfil_id !== null) {
+        const [[p]] = await conn.query<Linha[]>('SELECT grupo_id FROM sys_perfis WHERE id = ?', [dados.perfil_id]);
+        if (!p || Number(p.grupo_id) !== dados.grupo_id) throw new ErroApi(400, 'O perfil precisa ser do grupo do usuário.');
+      }
       if (codigo !== null) {
         const f = usuariosAlteraveis(res);
         const [[antes]] = await conn.query<Linha[]>(`SELECT login FROM sys_usuarios WHERE id = ? AND ${f.sql}`, [codigo, ...f.params]);

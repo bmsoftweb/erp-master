@@ -19,7 +19,7 @@ export const GRUPOS_MENU: { titulo: string; itens: ItemMenu[] }[] = [
     itens: [
       { id: 'grupos', label: 'Grupos', descricao: 'Grupos de empresas', icone: Network, soAdmin: true },
       { id: 'usuarios', label: 'Usuários', descricao: 'Login do Master e dos módulos', icone: Users, soAdmin: true },
-      { id: 'perfis', label: 'Perfis', descricao: 'Perfis de acesso dos usuários', icone: Shield, soSuper: true },
+      { id: 'perfis', label: 'Perfis', descricao: 'Perfis de acesso dos usuários do grupo', icone: Shield, soAdmin: true },
       { id: 'desenvolvedor', label: 'Desenvolvedor', descricao: 'Empresa desenvolvedora do PAF-NFC-e', icone: Code2, soSuper: true },
     ],
   },

@@ -48,10 +48,14 @@ export interface Empresa {
   ativo: number;
 }
 
-/** sys_perfis */
+/** sys_perfis (de cada grupo) */
 export interface Perfil {
   id: number;
+  grupo_id: number;
+  grupo_nome?: string | null;
   nome: string;
+  /** { <modulo_id>: '*' | [opções do menu] }; null = tudo (vale para o nível user) */
+  acessos: Record<string, '*' | string[]> | null;
   descricao: string | null;
   /** Quantidade de usuários com o perfil */
   usuarios: number;

@@ -1,3 +1,4 @@
+import { ArrowLeft } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import { CadastroCrm } from './CadastroCrm';
 import { Campo, INPUT_CLASS } from './FormCrm';
@@ -32,7 +33,8 @@ interface Form {
 const nomeEmpresa = (e: Empresa) => e.nome_fantasia || e.razao_social;
 
 /** Usuários do ERP (sys_usuarios): o login do Master e dos módulos */
-export const Usuarios: React.FC<{ usuario: Usuario }> = ({ usuario }) => {
+/** grupo: aberto pela ação "Usuários" da lista de Grupos, só os usuários dele ("← Grupos" volta) */
+export const Usuarios: React.FC<{ usuario: Usuario; grupo?: Grupo; onVoltar?: () => void }> = ({ usuario, grupo, onVoltar }) => {
   // O admin não cria nem promove ninguém a super (o servidor também recusa)
   const niveis: Papel[] = ehSuper(usuario) ? ['super', 'admin', 'user'] : ['admin', 'user'];
   const [empresas, setEmpresas] = useState<Empresa[]>([]);
@@ -58,7 +60,16 @@ export const Usuarios: React.FC<{ usuario: Usuario }> = ({ usuario }) => {
     <CadastroCrm<UsuarioLista, Form>
       cadastro="usuarios"
       titulo="Usuários"
-      subtitulo="Usuários do ERP: login do Master e dos módulos"
+      subtitulo={grupo ? `Usuários do grupo ${grupo.nome}` : 'Usuários do ERP: login do Master e dos módulos'}
+      filtro={grupo && ((u) => u.grupo_id === grupo.id)}
+      barraExtra={
+        onVoltar && (
+          <button type="button" onClick={onVoltar} title="Volta para a lista de grupos" className="shrink-0 inline-flex items-center gap-1.5 h-[34px] px-3 rounded-md text-xs font-medium text-stone-600 dark:text-stone-300 border border-stone-300 dark:border-stone-700 cursor-pointer hover:bg-stone-100 dark:hover:bg-stone-800">
+            <ArrowLeft className="w-3.5 h-3.5" />
+            Grupos
+          </button>
+        )
+      }
       registro="Usuário"
       inativa
       nomeDe={(u) => u.nome || u.login}
@@ -75,7 +86,7 @@ export const Usuarios: React.FC<{ usuario: Usuario }> = ({ usuario }) => {
         { key: 'ativo', label: 'Ativo', alinhar: 'centro', largura: 80, render: (u) => simNao(u.ativo) },
       ]}
       novo={() => {
-        const grupo_id = grupos.find((g) => g.ativo)?.id ?? null;
+        const grupo_id = grupo?.id ?? grupos.find((g) => g.ativo)?.id ?? null;
         return { nome: '', login: '', senha: '', grupo_id, empresa_id: principalDe(grupo_id), perfil_id: null, nivel: 'user', balcao: false, ativo: true, empresas: [], modulos: [] };
       }}
       doRegistro={(u) => {
@@ -102,7 +113,7 @@ export const Usuarios: React.FC<{ usuario: Usuario }> = ({ usuario }) => {
               value={f.grupo_id ?? ''}
               onChange={(e) => {
                 const g = e.target.value === '' ? null : Number(e.target.value);
-                alterar({ grupo_id: g, empresa_id: principalDe(g), empresas: [] });
+                alterar({ grupo_id: g, empresa_id: principalDe(g), empresas: [], perfil_id: null });
               }}
               className={INPUT_CLASS}
             >
@@ -129,7 +140,7 @@ export const Usuarios: React.FC<{ usuario: Usuario }> = ({ usuario }) => {
           <Campo rotulo="Perfil" span={2}>
             <select value={f.perfil_id ?? ''} onChange={(e) => alterar({ perfil_id: e.target.value === '' ? null : Number(e.target.value) })} className={INPUT_CLASS}>
               <option value="">Sem perfil</option>
-              {perfis.map((p) => (
+              {perfis.filter((p) => p.grupo_id === f.grupo_id).map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.nome}
                 </option>

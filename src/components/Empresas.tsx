@@ -55,7 +55,7 @@ export const Empresas: React.FC<{ usuario: Usuario; grupo: Grupo; onVoltar: () =
         </button>
       }
       nomeDe={(e) => e.nome_fantasia || e.razao_social}
-      acoesExtras={(e) => <BotaoAcao icone={Settings} titulo="Configurações" descricao="Certificados e outras configurações desta empresa" onClick={() => setConfigurando(e)} />}
+      acoesExtras={(e) => <BotaoAcao icone={Settings} titulo="Configurações" rotulo="Config" descricao="Certificados e outras configurações desta empresa" onClick={() => setConfigurando(e)} />}
       colunas={[
         { key: 'id', label: 'ID', alinhar: 'numero', largura: 70 },
         { key: 'razao_social', label: 'Razão social', largura: 260 },

@@ -23,13 +23,20 @@ bm-estoque (ERP BMsoft): só tabelas `sys_*`.
 - Organograma (menu Sistemas; no nível user, botão no topo de Módulos): os módulos do usuário em cards que o super e o
   admin arrastam, ligam (bolinha no pé do card) e gravam, um por grupo (o admin, o dele; o super escolhe o grupo), em
   `sys_grupos.config.organograma` (`{ nos: { <modulo_id>: {x, y} }, ligacoes: [[de, para]], nomes: { <id negativo>: nome } }`). Só desenho: não muda
-  `pai_id` nem a tela de Módulos. O usuário comum só vê o do próprio grupo e clica para abrir o módulo. Módulo do desenho que o usuário não pode abrir vem
-  em `bloqueados` (só id, pai, sigla e nome) e aparece no lugar dele bem clarinho e sem clique, com as telas e as ligações dele. Card sem posição
+  `pai_id` nem a tela de Módulos. O usuário comum só vê o do próprio grupo e clica para abrir o módulo. Além do padrão do grupo, o grupo pode ter organogramas extras em
+  `sys_grupos.config.organogramas` (`{ <id>: { nome, empresas: [ids], usuarios: [ids], dados } }`; select "Organograma" na
+  barra, "+ Novo organograma…" copia o desenho da tela, "Quem vê" marca empresas e usuários do grupo, lixeira apaga):
+  quem entra vê o extra que marca o usuário; senão, o que marca a empresa principal dele; senão, o padrão. Cada empresa
+  e cada usuário só pode estar em um extra (conferido no servidor). `GET /api/organograma` sem `variante` resolve o do
+  usuário; com `variante` (0 = padrão) é a tela de desenho. Módulo do desenho que o usuário não pode abrir vem
+  em `bloqueados` (só id, pai, sigla e nome) e aparece no lugar dele bem clarinho e sem clique, com as telas e as ligações dele. Botão direito num card ou componente (quem monta) abre um menu, por ora só com "Deletar" (com confirmação; num card marcado junto com outros pelo laço, deleta todos os marcados): card de
+  organização e de tela saem; módulo vai para `ocultos: [ids]` (não aparece no desenho; volta pela seção "Fora do desenho"
+  da paleta). Card sem posição
   fica no lugar dele na fileira do alto; gravar fixa a posição de todos. Módulo filho (`pai_id > 0` no `sys_modulos`)
   tem o formato de opção de menu (card pequeno, como o de tela); sem lugar no desenho, já entra pendurado embaixo do pai
   e ligado nele (vale ao gravar). Pontos de contato (bolinhas) no pé, em cima e dos lados do card: a do pé faz o
   caminho padrão; as outras gravam a ligação como `[de, para, lado de saída, lado de chegada]` (t, b, l, r; a chegada é o
-  lado do outro card mais perto de onde soltou). Arrastar no espaço vazio marca os cards do retângulo (laço; Esc ou
+  lado do outro card mais perto de onde soltou). Arrastar no espaço vazio marca os cards do retângulo (e as linhas, círculos e textos que ele toca; o grupo, só se pegar ele inteiro; atributo `data-comp`) (laço; Esc ou
   clique no vazio desmarca); arrastar um marcado move todos juntos; arrastar um card leva junto as opções de menu penduradas nele (em cascata). Linha ligada em linha: puxar da linha (ou
   soltar a bolinha de um card em cima dela) cria um ponto de junção (`pontos: { <id negativo>: { em: [de, para], t } }`,
   t = fração do caminho; acompanha a linha), de onde sai a ligação nova; clique no ponto remove ele e as linhas dele;
@@ -58,6 +65,8 @@ bm-estoque (ERP BMsoft): só tabelas `sys_*`.
   `<app>/api/entrar`) entram com `#sso=<token>&tela=<aba ou rota>`. Visual como o organograma do erp-lite: card de
   módulo grande, nome em MAIÚSCULAS e sem a sigla; card de tela pequeno (160 × 30), pendurado à direita do card de
   cima com a linha descendo pela esquerda dele; encaixe de 4 px ao soltar (os pontinhos do fundo são só referência).
+- Usuários também abre pela ação "Usuários" da lista de Grupos, filtrada pelo grupo ("← Grupos" volta; Novo já vem com o grupo).
+  A lista de Grupos tem 5 ações para o super: vão no menu "..." (`acoesEmMenu` do `CadastroCrm`).
 - Empresas não tem item no menu: abre pela ação "Empresas" da lista de Grupos, sempre filtrada pelo grupo (sem
   desfiltrar; "← Grupos" ou o menu voltam).
 - Edição do grupo (toggle "Edição Lite" em Grupos, só o super): `sys_grupos.config.edicao = 'lite'`; sem a chave, é Pro. Grupo Lite usa o
@@ -111,6 +120,10 @@ bm-estoque (ERP BMsoft): só tabelas `sys_*`.
 - O usuário tem `grupo_id` (SQL em `../extras/2026-11-10_usuarios_grupo.sql`). A empresa principal (`empresa_id`,
   lida no login dos outros sistemas: não remover) e as empresas liberadas precisam ser desse grupo.
 - Componentes padrão: `ConfirmDialog`, `AvisoErro`/`Toast` (canto inferior direito), `MenuAcoes`/`BotaoAcao`, `Toggle`.
+  `ListaCrm` e `MenuAcoes` são cópia dos do erp-vendas (olho e modo botões na coluna Ações, grade "ambas", posições fixas
+  com `Vazio`), com dois acréscimos: clique na coluna Ações seleciona a linha (`onClickCapture`, como no erp-estoque) e
+  título de coluna cortado mostra o nome na Dica (como no freteMicar). Mais de 4 ações: `acoesEmMenu` no `CadastroCrm`.
+  Ação cuja primeira palavra não cabe no botão de 62 px leva `rotulo` (Configurações → "Config").
 - Cada app tem ícone e cor próprios (`src/utils/apps.ts`, pela sigla do `sys_modulos`): o mesmo no logo do menu do
   app, no card de Módulos e na aba. O logo dos outros apps repete à mão o daqui (Estoque: `Package` em esmeralda).
 - Sessão sem estado (`server/sessao.ts`): token HMAC com `SESSION_SECRET` (obrigatório, ≥ 32 caracteres), válido por
@@ -142,11 +155,18 @@ bm-estoque (ERP BMsoft): só tabelas `sys_*`.
   a digitada); senhas legadas (texto, md5, sha) passam para bcrypt. O usuário é relido do `sys_usuarios` a cada
   requisição (desativado, nível ou grupo trocado, vale na hora). Ninguém muda o próprio nível nem se inativa.
 - `sys_usuarios.nivel` (enum): **super** = tudo, todos os grupos; **admin** = só do próprio grupo (`doGrupo()` no
-  servidor filtra as listas): grupo e empresas só vê (`somenteLeitura` no CadastroCrm; gravar grupo, empresa e perfil
-  é só do super), e cadastra os usuários do grupo (sem ver nem criar super); Perfis (sem grupo, valem para todos) é
-  tela só do super; **user** = só a tela de Módulos, sem o menu lateral, com os módulos liberados no cadastro dele
+  servidor filtra as listas): grupo e empresas só vê (`somenteLeitura` no CadastroCrm; gravar grupo e empresa é só do
+  super), e cadastra os usuários e os perfis do grupo (sem ver nem criar super); **user** = só a tela de Módulos, sem o
+  menu lateral, com os módulos que o perfil libera, menos os que a lista do cadastro dele não marca
   (`sys_usuarios_modulos`, script `../extras/2026-11-29_usuarios_modulos.sql`; nenhum = todos; liberar um módulo libera
   os filhos, e os pais aparecem para chegar até eles; o admin vê todos os da empresa e o super, todos).
+- Perfis são de cada grupo (`sys_perfis.grupo_id`, nome único no grupo; script `D:/projetos/sqls/2026-12-10_perfis_por_grupo.sql`,
+  que copiou os perfis globais para cada grupo). `sys_perfis.acessos` (JSON): `{ <modulo_id>: "*" | [opções do menu] }`
+  (módulo fora = bloqueado; `*` = menu inteiro; NULL = tudo), com as chaves do `TELAS_MODULOS`. Vale só para o nível
+  user (`acessosDoPerfil` no servidor): o lançador some com o módulo, o organograma apaga o card de tela fora da lista
+  (`telas` no GET) e cada módulo esconde a opção do menu e recusa a entrada (`opcoesDoPerfil` e `perfilLibera` no
+  `server/moduloLiberado.ts` deles; NF-e, NFS-e e Bancos: `server/perfilOpcoes.ts`). O perfil do usuário precisa ser do
+  grupo dele (conferido no servidor). Módulo novo ou opção nova no menu: acrescente no `TELAS_MODULOS`.
 - Nenhuma API devolve senha ou hash. No cadastro de usuário, senha em branco: na inclusão, definida no primeiro
   acesso; na edição, não altera.
 - `sys_usuarios.config` (JSON) guarda as configurações do usuário para todos os módulos; o Master ainda não lê nem

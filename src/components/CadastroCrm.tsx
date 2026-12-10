@@ -5,7 +5,7 @@ import { ListaCrm, type ColunaLista } from './ListaCrm';
 import { FormCrm } from './FormCrm';
 import { AvisoErro, Toast } from './AvisoErro';
 import { ConfirmDialog } from './ConfirmDialog';
-import { BotaoAcao } from './MenuAcoes';
+import { BotaoAcao, SeparadorAcoes } from './MenuAcoes';
 import { excluirCadastro, listar, salvarCadastro, type Cadastro } from '../services/api';
 
 const mensagem = (err: unknown) => (err instanceof Error ? err.message : 'Erro de conexão com o servidor.');
@@ -39,6 +39,8 @@ interface Props<T extends { id: number }, F> {
   aoCarregar?: (linhas: T[]) => void;
   /** Ícones antes de Editar/Excluir na coluna Ações */
   acoesExtras?: (r: T) => React.ReactNode;
+  /** mais de 4 ações: botão "..." com o menu (Editar e Excluir no fim, depois da linha) */
+  acoesEmMenu?: boolean;
   /** Mostra só as linhas que passam (ex.: empresas de um grupo) */
   filtro?: (r: T) => boolean;
   /** Controles a mais na barra da lista */
@@ -51,7 +53,7 @@ interface Props<T extends { id: number }, F> {
  * Cadastro no padrão do bm-estoque: lista (ListaCrm) ocupando a tela e, ao incluir ou editar, o formulário
  * (FormCrm) no lugar dela, com Cancelar e Salvar fixos no pé.
  */
-export function CadastroCrm<T extends { id: number }, F extends object>({ cadastro, fonte, embutido, titulo, subtitulo, registro, feminino, colunas, novo, doRegistro, campos, validar, nomeDe, inativa, aoCarregar, acoesExtras, filtro, barraExtra, somenteLeitura }: Props<T, F>) {
+export function CadastroCrm<T extends { id: number }, F extends object>({ cadastro, fonte, embutido, titulo, subtitulo, registro, feminino, colunas, novo, doRegistro, campos, validar, nomeDe, inativa, aoCarregar, acoesExtras, acoesEmMenu, filtro, barraExtra, somenteLeitura }: Props<T, F>) {
   const [linhas, setLinhas] = useState<T[]>([]);
   const [carregando, setCarregando] = useState(true);
   const [form, setForm] = useState<F | null>(null);
@@ -141,11 +143,13 @@ export function CadastroCrm<T extends { id: number }, F extends object>({ cadast
           onEditar={somenteLeitura ? undefined : abrir}
           barraExtra={barraExtra}
           vazio={`Nenhum registro cadastrado.`}
+          acoesEmMenu={acoesEmMenu}
           acoes={(r) => (
             <>
               {acoesExtras?.(r)}
               {!somenteLeitura && (
                 <>
+                  <SeparadorAcoes />
                   <BotaoAcao icone={Pencil} titulo="Editar" descricao="Abre o registro para edição" onClick={() => abrir(r)} />
                   <BotaoAcao
                     icone={Trash2}
