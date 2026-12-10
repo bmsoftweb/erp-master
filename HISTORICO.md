@@ -2,6 +2,12 @@
 
 Mais recente primeiro. PATCH a cada envio ao GitHub; MAJOR/MINOR só quando pedido.
 
+## 0.1.19 — 2026-12-10
+
+- Logo do grupo e da empresa (campo Logo em Grupos e Empresas, só o super grava): aparece no topo da tela de Módulos no lugar do BMsoft. Vale a da empresa principal do usuário; sem ela, a do grupo. Script `D:/projetos/sqls/2026-12-10_logo_grupos_empresas.sql` (colunas `logo` e `logo_tipo`).
+- Ajuste da logo ao espaço do topo (200 × 40 px, gravada em 400 × 80): zoom, arrastar, Caber/Preencher, tamanho da imagem e prévia no tamanho real nos modos claro e escuro.
+- Tela de Módulos: "BMsoft" bem fraquinho (Jost fina) no canto inferior direito, por trás dos cards.
+
 ## 0.1.18 — 2026-12-10
 
 - Modo claro/escuro: o módulo aberto por outro dentro do Master (erp-vendas › NFe, NFS-e e Produtos; erp-financ › Rotinas Bancárias; erp-producao › Estoque) abre no mesmo modo do Master (`tema` acrescentado no link).

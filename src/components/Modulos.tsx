@@ -2,7 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { ArrowLeft, ChevronRight, ExternalLink, Loader2, LogOut, Package } from 'lucide-react';
 import { Tela, Carregando } from './Tela';
 import { AvisoErro } from './AvisoErro';
-import { meusModulos } from '../services/api';
+import { meusModulos, minhaLogo } from '../services/api';
+import { ESPACO_LOGO } from './CampoLogo';
 import { BOTAO_SECUNDARIO } from '../utils/formStyles';
 import { visualApp } from '../utils/apps';
 import type { Modulo } from '../types';
@@ -16,6 +17,8 @@ export const Modulos: React.FC<{ nome?: string; onSair?: () => void; onAbrir: (m
   const [pilha, setPilha] = useState<number[]>([0]); // pai_id de cada nível aberto
   const [abrindo, setAbrindo] = useState<number | null>(null);
   const [erro, setErro] = useState<string | null>(null);
+  // Logo da empresa principal (ou do grupo) no lugar do BMsoft; undefined enquanto carrega (não pisca o BMsoft)
+  const [logo, setLogo] = useState<string | null | undefined>(undefined);
 
   useEffect(() => {
     meusModulos()
@@ -24,6 +27,7 @@ export const Modulos: React.FC<{ nome?: string; onSair?: () => void; onAbrir: (m
         setModulos([]);
         setErro(err.message);
       });
+    minhaLogo().then((r) => setLogo(r.imagem)).catch(() => setLogo(null));
   }, []);
 
   const paiAtual = pilha[pilha.length - 1];
@@ -49,9 +53,11 @@ export const Modulos: React.FC<{ nome?: string; onSair?: () => void; onAbrir: (m
       titulo={pai ? pai.descricao : 'Módulos'}
       subtitulo={pai ? pai.descricao_detalhada : 'Selecione um módulo para acessar as ferramentas de gestão.'}
       centro={
-        // Nível user (sem o menu lateral, que tem a marca): BMsoft no topo
-        onSair && (
-          <img src="/bmsoft_logo.png" alt="BMsoft" className="h-7 w-auto" />
+        // Logo da empresa/grupo (cadastro em Grupos e Empresas); sem ela, o BMsoft só no nível user (sem o menu lateral, que tem a marca)
+        logo ? (
+          <img src={logo} alt="Logo da empresa" style={{ width: ESPACO_LOGO.largura, height: ESPACO_LOGO.altura }} />
+        ) : (
+          onSair && logo === null && <img src="/bmsoft_logo.png" alt="BMsoft" className="h-7 w-auto" />
         )
       }
       acoes={
@@ -72,10 +78,15 @@ export const Modulos: React.FC<{ nome?: string; onSair?: () => void; onAbrir: (m
         </>
       }
     >
+      <div className="relative flex-1 flex flex-col">
+      {/* Marca d'água: um "BMsoft" (Jost fina, como a logo) encostado no canto inferior direito, por trás dos cards */}
+      <span aria-hidden className="absolute right-5 bottom-3 font-['Jost'] font-light tracking-tight text-[56px] leading-none text-stone-900/[0.1] dark:text-white/[0.1] select-none pointer-events-none">
+        BMsoft
+      </span>
       {!modulos ? (
         <Carregando texto="Carregando módulos…" />
       ) : (
-        <div className="p-4 sm:p-6 lg:p-8 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3">
+        <div className="relative p-4 sm:p-6 lg:p-8 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3">
           {visiveis.map((m) => {
             const { Icone, fundo } = visualApp(m.sigla);
             const grupo = temFilhos(m);
@@ -121,6 +132,7 @@ export const Modulos: React.FC<{ nome?: string; onSair?: () => void; onAbrir: (m
           )}
         </div>
       )}
+      </div>
       {erro && <AvisoErro mensagem={erro} onFechar={() => setErro(null)} />}
     </Tela>
   );

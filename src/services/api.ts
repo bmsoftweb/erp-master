@@ -44,6 +44,9 @@ export const listar = <T>(cadastro: Cadastro) => get<T[]>(`/api/${cadastro}`);
 export const salvarCadastro = (cadastro: Cadastro, id: number | null, dados: object) =>
   // id 0 é válido (grupo e empresa de demonstração): só null é inclusão
   chamar<{ id: number }>(id !== null ? 'PUT' : 'POST', id !== null ? `/api/${cadastro}/${id}` : `/api/${cadastro}`, dados);
+/** Logo gravada do grupo/empresa (data URL) e a do topo da tela de Módulos (empresa principal; sem ela, a do grupo) */
+export const lerLogo = (cadastro: 'grupos' | 'empresas', id: number) => get<{ imagem: string | null }>(`/api/${cadastro}/${id}/logo`);
+export const minhaLogo = () => get<{ imagem: string | null }>('/api/logo');
 export const excluirCadastro = (cadastro: Cadastro, id: number) => chamar<void>('DELETE', `/api/${cadastro}/${id}`);
 
 // ---------- Configurações dos módulos por grupo (sys_grupos.config) ----------

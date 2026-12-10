@@ -259,6 +259,18 @@ export function createApp() {
   // Módulos (todos os papéis)
   // ==========================================================
   app.get('/api/modulos', rota(async (_req, res) => modulosDoUsuario(res)));
+  // Logo do topo da tela de Módulos: a da empresa principal do usuário; sem ela, a do grupo; sem nenhuma, o BMsoft (null)
+  app.get(
+    '/api/logo',
+    rota(async (_req, res) => {
+      const [[l]] = await pool.query<Linha[]>(
+        `SELECT IF(e.logo IS NULL, g.logo, e.logo) AS logo, IF(e.logo IS NULL, g.logo_tipo, e.logo_tipo) AS tipo
+           FROM sys_usuarios u LEFT JOIN sys_empresas e ON e.id = u.empresa_id LEFT JOIN sys_grupos g ON g.id = u.grupo_id WHERE u.id = ?`,
+        [usuarioAtual(res).id],
+      );
+      return { imagem: l?.logo ? `data:${l.tipo};base64,${Buffer.from(l.logo).toString('base64')}` : null };
+    }),
+  );
 
   /** Endereço do módulo com o acesso do usuário: montado aqui para a senha não ir ao navegador */
   app.get(
@@ -357,6 +369,30 @@ export function createApp() {
       }),
     );
   };
+  /**
+   * Logo do grupo/empresa no corpo da gravação: sem a chave, mantém a gravada; '' remove; data URL (WebP/PNG já
+   * ajustada ao espaço pelo Master) troca.
+   */
+  const lerLogo = (b: Record<string, unknown>) => {
+    if (!('logo' in b)) return {};
+    if (!b.logo) return { logo: null, logo_tipo: null };
+    const m = /^data:(image\/(?:webp|png));base64,([A-Za-z0-9+/=]+)$/.exec(String(b.logo));
+    if (!m) throw new ErroApi(400, 'Logo inválida: use uma imagem PNG, JPG ou WebP.');
+    const logo = Buffer.from(m[2], 'base64');
+    if (logo.length > 512 * 1024) throw new ErroApi(400, 'Logo grande demais (máximo 512 KB).');
+    return { logo, logo_tipo: m[1] };
+  };
+  /** Logo gravada de um grupo/empresa (admin: só do grupo dele) */
+  const rotaLogo = (rotaBase: string, tabela: string, colunaGrupo: string) =>
+    app.get(
+      `/api/${rotaBase}/:id/logo`,
+      rota(async (req, res) => {
+        const f = doGrupo(res, colunaGrupo);
+        const [[l]] = await pool.query<Linha[]>(`SELECT logo, logo_tipo FROM ${tabela} WHERE id = ? AND ${f.sql}`, [id(req.params.id), ...f.params]);
+        return { imagem: l?.logo ? `data:${l.logo_tipo};base64,${Buffer.from(l.logo).toString('base64')}` : null };
+      }),
+    );
+
   /** Exclusão lógica (só o super): cadastros do ERP com movimentação não são apagados */
   const inativar = (rotaBase: string, tabela: string) =>
     app.delete(
@@ -381,8 +417,10 @@ export function createApp() {
     ativo: flag(b.ativo),
     // Só a chave edicao do JSON: o resto da configuração do grupo fica como está
     ...('lite' in b && { config: mysql.raw(flag(b.lite) ? "JSON_SET(IF(JSON_VALID(config), config, '{}'), '$.edicao', 'lite')" : "IF(JSON_VALID(config), JSON_REMOVE(config, '$.edicao'), config)") }),
+    ...lerLogo(b),
   }));
   inativar('grupos', 'sys_grupos');
+  rotaLogo('grupos', 'sys_grupos', 'id');
 
   // ---------- Configurações dos módulos por grupo (sys_grupos.config, JSON com uma chave por módulo) ----------
   // Super: qualquer grupo; admin: só o dele. Gravar um módulo não mexe nas chaves dos outros.
@@ -743,9 +781,11 @@ export function createApp() {
       telefone: digitos(b.telefone, 20) || null,
       email: opcional(b.email, 'E-mail', 120),
       ativo: flag(b.ativo),
+      ...lerLogo(b),
     };
   });
   inativar('empresas', 'sys_empresas');
+  rotaLogo('empresas', 'sys_empresas', 'grupo_id');
 
   // Módulos que a empresa pode usar (sys_empresas_modulos; nenhum = todos): só o super vê e grava
   app.get(

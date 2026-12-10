@@ -5,6 +5,7 @@ import { ConfiguracoesEmpresa } from './ConfiguracoesEmpresa';
 import { BotaoAcao } from './MenuAcoes';
 import { Campo, INPUT_CLASS } from './FormCrm';
 import { Toggle } from './Toggle';
+import { CampoLogo } from './CampoLogo';
 import { AvisoErro } from './AvisoErro';
 import { listar } from '../services/api';
 import { cnpjValido, formatarCnpj, limparCnpj } from '../utils/cnpj';
@@ -13,7 +14,7 @@ import { NOME_ATUACAO, PAF_UFS, TIPOS_ATUACAO, UFS } from '../utils/listas';
 import { ehSuper } from '../utils/menu';
 import type { Empresa, Grupo, Usuario } from '../types';
 
-type Form = Omit<Empresa, 'id' | 'grupo_id' | 'grupo_nome' | 'ativo' | 'paf_restaurante'> & { grupo_id: number | null; ativo: boolean; paf_restaurante: boolean };
+type Form = Omit<Empresa, 'id' | 'grupo_id' | 'grupo_nome' | 'ativo' | 'paf_restaurante'> & { grupo_id: number | null; ativo: boolean; paf_restaurante: boolean; logo?: string };
 
 const TEXTOS = ['nome_fantasia', 'inscricao_estadual', 'inscricao_municipal', 'cep', 'logradouro', 'numero', 'complemento', 'bairro', 'cidade', 'uf', 'telefone', 'email'] as const;
 
@@ -71,7 +72,7 @@ export const Empresas: React.FC<{ usuario: Usuario; grupo: Grupo; onVoltar: () =
       }}
       doRegistro={({ id: _id, grupo_nome: _g, ativo, paf_restaurante, ...e }) => ({ ...e, paf_restaurante: !!paf_restaurante, ativo: !!ativo })}
       validar={(f) => (!cnpjValido(f.cnpj) ? 'CNPJ inválido: confira os dígitos.' : f.paf_restaurante && !f.paf_uf ? 'Bar/restaurante só com PAF-NFC-e: esta empresa não usa PAF. Escolha o estado do PAF antes de ligar.' : null)}
-      campos={(f, alterar) => (
+      campos={(f, alterar, editando) => (
         <>
           <Campo rotulo="Razão social" span={2}>
             <input autoFocus required maxLength={150} value={f.razao_social} onChange={(e) => alterar({ razao_social: e.target.value })} className={INPUT_CLASS} />
@@ -151,6 +152,9 @@ export const Empresas: React.FC<{ usuario: Usuario; grupo: Grupo; onVoltar: () =
           </Campo>
           <Campo rotulo="E-mail" span={3}>
             {texto(f, alterar, 'email', 120, { type: 'email' })}
+          </Campo>
+          <Campo rotulo="Logo" span={4} dica="Aparece no lugar do BMsoft no topo da tela de Módulos para quem tem esta como empresa principal; sem ela, vale a do grupo">
+            <CampoLogo cadastro="empresas" id={editando?.id ?? null} valor={f.logo} onChange={(logo) => alterar({ logo })} somenteLeitura={!ehSuper(usuario)} semLogo="Sem logo: a do grupo" />
           </Campo>
         </>
       )}

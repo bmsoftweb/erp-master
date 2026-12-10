@@ -4,6 +4,7 @@ import { CadastroCrm } from './CadastroCrm';
 import { Campo, INPUT_CLASS } from './FormCrm';
 import { BotaoAcao } from './MenuAcoes';
 import { Toggle } from './Toggle';
+import { CampoLogo } from './CampoLogo';
 import { simNao } from '../utils/formato';
 import { ehSuper } from '../utils/menu';
 import type { Grupo, Usuario } from '../types';
@@ -12,6 +13,8 @@ interface Form {
   nome: string;
   ativo: boolean;
   lite: boolean;
+  /** undefined = mantém; '' = remove; data URL = nova */
+  logo?: string;
 }
 
 /** Grupos de empresas (sys_grupos) */
@@ -40,7 +43,7 @@ export const Grupos: React.FC<{ usuario: Usuario; onEmpresas: (g: Grupo) => void
     ]}
     novo={() => ({ nome: '', ativo: true, lite: false })}
     doRegistro={(g) => ({ nome: g.nome, ativo: !!g.ativo, lite: !!Number(g.lite) })}
-    campos={(f, alterar) => (
+    campos={(f, alterar, editando) => (
       <>
         <Campo rotulo="Nome do grupo" span={2}>
           <input autoFocus required maxLength={100} value={f.nome} onChange={(e) => alterar({ nome: e.target.value })} className={INPUT_CLASS} />
@@ -54,6 +57,9 @@ export const Grupos: React.FC<{ usuario: Usuario; onEmpresas: (g: Grupo) => void
           <div className="h-[34px] flex items-center">
             <Toggle checked={f.lite} onChange={(v) => alterar({ lite: v })} />
           </div>
+        </Campo>
+        <Campo rotulo="Logo" span={4} dica="Aparece no lugar do BMsoft no topo da tela de Módulos para os usuários do grupo (a empresa pode ter uma própria)">
+          <CampoLogo cadastro="grupos" id={editando?.id ?? null} valor={f.logo} onChange={(logo) => alterar({ logo })} somenteLeitura={!ehSuper(usuario)} semLogo="Sem logo: BMsoft" />
         </Campo>
       </>
     )}
