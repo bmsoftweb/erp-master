@@ -271,6 +271,7 @@ export const Organograma: React.FC<{
       .then((r) => {
         setGrupoId(r.grupo_id);
         setOrg(r.organograma ?? { nos: {}, ligacoes: [] });
+        setBloqueados((r.bloqueados ?? []).map((m) => ({ ...m, empresa_id: 0, descricao_detalhada: '', url: '', obs: '' })));
         setSelecao([]);
         setAlterado(false);
       })
@@ -290,7 +291,14 @@ export const Organograma: React.FC<{
   // Posição de cada módulo: a gravada ou o lugar dele na fileira do alto (fixo pela ordem da lista: os outros não
   // mudam de lugar quando um é arrastado)
   // Módulos filhos (pai_id > 0 no sys_modulos): no formato de opção de menu (card pequeno, pendurado no card de cima)
-  const filhos = useMemo(() => new Set((modulos ?? []).filter((m) => m.pai_id > 0).map((m) => m.id)), [modulos]);
+  // Módulos do desenho que o usuário não pode abrir: ficam no lugar deles, bem clarinhos e sem clique (as telas deles também)
+  const [bloqueados, setBloqueados] = useState<Modulo[]>([]);
+  const todos = useMemo(() => (modulos ? [...modulos, ...bloqueados.filter((b) => !modulos.some((m) => m.id === b.id))] : null), [modulos, bloqueados]);
+  const bloq = useMemo(() => new Set(bloqueados.map((b) => b.id)), [bloqueados]);
+  const DESATIVADO = 'opacity-25 grayscale';
+  /** Card (módulo ou tela) de módulo que o usuário não pode abrir */
+  const desativado = (id: number) => bloq.has(id) || bloq.has(org.atalhos?.[id]?.modulo ?? 0);
+  const filhos = useMemo(() => new Set((todos ?? []).filter((m) => m.pai_id > 0).map((m) => m.id)), [todos]);
   /** Card no formato de opção de menu: card de tela ou módulo filho */
   const ehOpcao = (o: DadosOrganograma, id: number) => !!o.atalhos?.[id] || filhos.has(id);
   // Módulo filho ainda sem lugar no desenho: pendurado embaixo do pai e ligado nele, como as opções de menu (entra na
@@ -319,7 +327,7 @@ export const Organograma: React.FC<{
   }, [modulos, org.nos]);
   const pos = useMemo(() => {
     const p: Record<number, Caixa> = {};
-    (modulos ?? []).forEach((m, i) => {
+    (todos ?? []).forEach((m, i) => {
       const [w, h] = m.pai_id > 0 ? [TW, TH] : [W, H];
       p[m.id] = { ...(org.nos[m.id] ?? posPadrao(i)), w, h };
     });
@@ -766,7 +774,7 @@ export const Organograma: React.FC<{
     </button>
   );
 
-  const visiveis = modulos ?? [];
+  const visiveis = todos ?? [];
   const existe = (id: number) => (id < 0 ? !!org.nomes?.[id] || !!(org.pontos?.[id] && pos[id]) : visiveis.some((m) => m.id === id));
 
   return (
@@ -1192,9 +1200,17 @@ export const Organograma: React.FC<{
                   .filter(([a, b]) => existe(a) && existe(b))
                   .map(([a, b]) => {
                     const d = tracado(rotaDe(org, a, b));
+                    // Ligação de um card não liberado para o usuário: clarinha como ele
+                    const apagada = desativado(a) || desativado(b);
                     return (
                       <g key={`${a}-${b}`}>
-                        <path d={d} fill="none" strokeWidth={1} shapeRendering="crispEdges" className="stroke-stone-400 dark:stroke-stone-500" />
+                        <path
+                          d={d}
+                          fill="none"
+                          strokeWidth={1}
+                          shapeRendering="crispEdges"
+                          className={`stroke-stone-400 dark:stroke-stone-500 ${apagada ? 'opacity-25' : ''}`}
+                        />
                         {editor && (
                           <path
                             d={d}
@@ -1270,8 +1286,16 @@ export const Organograma: React.FC<{
                       onPointerUp={() => editor && soltarCard(m)}
                       onClick={() => !editor && m.url && onAbrir(m).catch((err) => setErro(err.message))}
                       title={m.descricao}
-                      data-dica-desc={m.url ? (editor ? 'Clique para abrir; arraste para mudar de lugar' : 'Clique para abrir') : 'Agrupador (sem endereço)'}
-                      className={`group absolute ${marca(m.id)} bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-md px-1.5 flex items-center gap-1.5 hover:border-blue-400 dark:hover:border-blue-500 transition-colors ${editor ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'}`}
+                      data-dica-desc={
+                        bloq.has(m.id)
+                          ? 'Não liberado para você'
+                          : m.url
+                            ? editor
+                              ? 'Clique para abrir; arraste para mudar de lugar'
+                              : 'Clique para abrir'
+                            : 'Agrupador (sem endereço)'
+                      }
+                      className={`group absolute ${marca(m.id)} ${bloq.has(m.id) ? DESATIVADO : ''} bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-md px-1.5 flex items-center gap-1.5 hover:border-blue-400 dark:hover:border-blue-500 transition-colors ${editor ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'}`}
                       style={{ left: p.x, top: p.y, width: p.w, height: p.h, touchAction: 'none' }}
                     >
                       <Icone className={`w-4 h-4 shrink-0 ${texto}`} />
@@ -1287,8 +1311,16 @@ export const Organograma: React.FC<{
                     onPointerUp={() => editor && soltarCard(m)}
                     onClick={() => !editor && m.url && onAbrir(m).catch((err) => setErro(err.message))}
                     title={m.descricao}
-                    data-dica-desc={m.url ? (editor ? 'Clique para abrir; arraste para mudar de lugar' : 'Clique para abrir') : 'Agrupador (sem endereço)'}
-                    className={`group absolute ${marca(m.id)} bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-xl px-3 flex items-center gap-2.5 shadow-sm hover:border-blue-300 dark:hover:border-blue-800 transition-colors ${editor ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'}`}
+                    data-dica-desc={
+                      bloq.has(m.id)
+                        ? 'Não liberado para você'
+                        : m.url
+                          ? editor
+                            ? 'Clique para abrir; arraste para mudar de lugar'
+                            : 'Clique para abrir'
+                          : 'Agrupador (sem endereço)'
+                    }
+                    className={`group absolute ${marca(m.id)} ${bloq.has(m.id) ? DESATIVADO : ''} bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-xl px-3 flex items-center gap-2.5 shadow-sm hover:border-blue-300 dark:hover:border-blue-800 transition-colors ${editor ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'}`}
                     style={{
                       left: p.x,
                       top: p.y,
@@ -1320,12 +1352,16 @@ export const Organograma: React.FC<{
                       key={k}
                       data-modulo={cid}
                       onPointerDown={(e) => iniciarArrasto(e, cid)}
-                      onPointerUp={() => editor && soltarCard(mod, at.ir)}
-                      onClick={() => !editor && onAbrir(mod, at.ir).catch((err) => setErro(err.message))}
+                      onPointerUp={() => editor && !bloq.has(mod.id) && soltarCard(mod, at.ir)}
+                      onClick={() => !editor && !bloq.has(mod.id) && onAbrir(mod, at.ir).catch((err) => setErro(err.message))}
                       onDoubleClick={() => editor && setNomeando({ id: cid, nome })}
                       title={nome}
-                      data-dica-desc={`${mod.descricao} › ${at.ir}: clique para abrir${editor ? '; duplo clique renomeia; arraste para mudar de lugar' : ''}`}
-                      className={`group absolute ${marca(cid)} bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-md px-1.5 flex items-center gap-1.5 hover:border-blue-400 dark:hover:border-blue-500 transition-colors ${editor ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'}`}
+                      data-dica-desc={
+                        bloq.has(mod.id)
+                          ? `${mod.descricao}: não liberado para você`
+                          : `${mod.descricao} › ${at.ir}: clique para abrir${editor ? '; duplo clique renomeia; arraste para mudar de lugar' : ''}`
+                      }
+                      className={`group absolute ${marca(cid)} ${bloq.has(mod.id) ? DESATIVADO : ''} bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-md px-1.5 flex items-center gap-1.5 hover:border-blue-400 dark:hover:border-blue-500 transition-colors ${editor ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'}`}
                       style={{ left: p.x, top: p.y, width: p.w, height: p.h, touchAction: 'none' }}
                     >
                       <IconeTela className={`w-4 h-4 shrink-0 ${texto}`} />

@@ -72,7 +72,7 @@ export type FonteTexto = 'padrao' | 'serifada' | 'mono' | 'manuscrita';
 /** Cores dos grupos do organograma (a lista e as classes ficam no Organograma.tsx; o servidor confere a lista) */
 export type CorArea = 'azul' | 'verde' | 'ambar' | 'rosa' | 'violeta' | 'ciano' | 'laranja' | 'cinza';
 /** grupo: só o super escolhe; os outros recebem o do próprio grupo */
-export const lerOrganograma = (grupo?: number) => get<{ grupo_id: number; organograma: DadosOrganograma | null }>(`/api/organograma${grupo !== undefined ? `?grupo=${grupo}` : ''}`);
+export const lerOrganograma = (grupo?: number) => get<{ grupo_id: number; organograma: DadosOrganograma | null; bloqueados?: Pick<Modulo, 'id' | 'pai_id' | 'sigla' | 'descricao'>[] }>(`/api/organograma${grupo !== undefined ? `?grupo=${grupo}` : ''}`);
 export const gravarOrganograma = (grupo: number, dados: DadosOrganograma) => chamar<void>('PUT', `/api/organograma?grupo=${grupo}`, dados);
 export const minhaLogo = () => get<{ imagem: string | null }>('/api/logo');
 export const excluirCadastro = (cadastro: Cadastro, id: number) => chamar<void>('DELETE', `/api/${cadastro}/${id}`);

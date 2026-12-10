@@ -2,6 +2,10 @@
 
 Mais recente primeiro. PATCH a cada envio ao GitHub; MAJOR/MINOR só quando pedido.
 
+## 0.1.24 — 2026-12-10
+
+- Organograma: módulos do desenho que o usuário não pode abrir aparecem no lugar deles, bem clarinhos e sem clique, com as telas e as ligações deles (antes sumiam e as telas viravam cards soltos).
+
 ## 0.1.23 — 2026-12-10
 
 - Organograma: componente "Seta" (linha com ponta, espessura e cor) e componente "Círculo" (sempre redondo, contorno, cor e preenchimento; só o contorno pega o clique).

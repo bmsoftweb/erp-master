@@ -279,7 +279,18 @@ export function createApp() {
         "SELECT JSON_EXTRACT(IF(JSON_VALID(config), config, '{}'), '$.organograma') AS o FROM sys_grupos WHERE id = ?",
         [grupoId],
       );
-      return { grupo_id: grupoId, organograma: g?.o ? (typeof g.o === 'string' ? JSON.parse(g.o) : g.o) : null };
+      const organograma = g?.o ? (typeof g.o === 'string' ? JSON.parse(g.o) : g.o) : null;
+      // Módulos do desenho que o usuário não pode abrir: vão só com nome e sigla (sem endereço), para aparecerem
+      // desativados no lugar deles
+      const liberados = new Set((await modulosDoUsuario(res)).map((m) => Number(m.id)));
+      const usados = [
+        ...Object.keys(organograma?.nos ?? {}).map(Number),
+        ...Object.values((organograma?.atalhos ?? {}) as Record<string, { modulo: number }>).map((a) => Number(a?.modulo)),
+      ].filter((m) => m > 0 && !liberados.has(m));
+      const [bloqueados] = usados.length
+        ? await pool.query<Linha[]>('SELECT id, pai_id, sigla, descricao FROM sys_modulos WHERE id IN (?)', [[...new Set(usados)]])
+        : [[]];
+      return { grupo_id: grupoId, organograma, bloqueados };
     }),
   );
   app.put(

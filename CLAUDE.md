@@ -23,7 +23,8 @@ bm-estoque (ERP BMsoft): só tabelas `sys_*`.
 - Organograma (menu Sistemas; no nível user, botão no topo de Módulos): os módulos do usuário em cards que o super e o
   admin arrastam, ligam (bolinha no pé do card) e gravam, um por grupo (o admin, o dele; o super escolhe o grupo), em
   `sys_grupos.config.organograma` (`{ nos: { <modulo_id>: {x, y} }, ligacoes: [[de, para]], nomes: { <id negativo>: nome } }`). Só desenho: não muda
-  `pai_id` nem a tela de Módulos. O usuário comum só vê o do próprio grupo e clica para abrir o módulo. Card sem posição
+  `pai_id` nem a tela de Módulos. O usuário comum só vê o do próprio grupo e clica para abrir o módulo. Módulo do desenho que o usuário não pode abrir vem
+  em `bloqueados` (só id, pai, sigla e nome) e aparece no lugar dele bem clarinho e sem clique, com as telas e as ligações dele. Card sem posição
   fica no lugar dele na fileira do alto; gravar fixa a posição de todos. Módulo filho (`pai_id > 0` no `sys_modulos`)
   tem o formato de opção de menu (card pequeno, como o de tela); sem lugar no desenho, já entra pendurado embaixo do pai
   e ligado nele (vale ao gravar). Pontos de contato (bolinhas) no pé, em cima e dos lados do card: a do pé faz o
