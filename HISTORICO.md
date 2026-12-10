@@ -2,6 +2,11 @@
 
 Mais recente primeiro. PATCH a cada envio ao GitHub; MAJOR/MINOR só quando pedido.
 
+## 0.1.26 — 2026-12-10
+
+- Grupos: ação "Perfis" abre só os perfis do grupo (Novo já vem com o grupo).
+- Telas abertas por outra mostram o caminho no cabeçalho, cada tela anterior clicável (ex.: "Grupos > Empresas > Configurações"); o botão de voltar fica no cabeçalho, à direita do título.
+
 ## 0.1.25 — 2026-12-10
 
 - Perfis de cada grupo de empresas (o admin cuida dos do grupo dele): em cada perfil, os módulos que o usuário abre e as opções do menu de cada módulo (script D:/projetos/sqls/2026-12-10_perfis_por_grupo.sql, com reversão).

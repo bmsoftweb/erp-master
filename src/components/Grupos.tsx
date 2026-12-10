@@ -1,5 +1,5 @@
 import React from 'react';
-import { Building2, Settings, Users } from 'lucide-react';
+import { Building2, Settings, Shield, Users } from 'lucide-react';
 import { CadastroCrm } from './CadastroCrm';
 import { Campo, INPUT_CLASS } from './FormCrm';
 import { BotaoAcao } from './MenuAcoes';
@@ -19,10 +19,11 @@ interface Form {
 
 /** Grupos de empresas (sys_grupos) */
 /** O admin só vê o próprio grupo (sem incluir, editar nem excluir). Empresas e Configurações abrem no lugar da lista */
-export const Grupos: React.FC<{ usuario: Usuario; onEmpresas: (g: Grupo) => void; onUsuarios: (g: Grupo) => void; onConfiguracoes: (g: Grupo) => void }> = ({
+export const Grupos: React.FC<{ usuario: Usuario; onEmpresas: (g: Grupo) => void; onUsuarios: (g: Grupo) => void; onPerfis: (g: Grupo) => void; onConfiguracoes: (g: Grupo) => void }> = ({
   usuario,
   onEmpresas,
   onUsuarios,
+  onPerfis,
   onConfiguracoes,
 }) => (
   <CadastroCrm<Grupo, Form>
@@ -38,6 +39,7 @@ export const Grupos: React.FC<{ usuario: Usuario; onEmpresas: (g: Grupo) => void
       <>
         <BotaoAcao icone={Building2} titulo="Empresas" descricao="Abre as empresas deste grupo" onClick={() => onEmpresas(g)} />
         <BotaoAcao icone={Users} titulo="Usuários" descricao="Abre os usuários deste grupo" onClick={() => onUsuarios(g)} />
+        <BotaoAcao icone={Shield} titulo="Perfis" descricao="Abre os perfis de acesso deste grupo" onClick={() => onPerfis(g)} />
         <BotaoAcao icone={Settings} titulo="Configurações" rotulo="Config" descricao="Configurações dos módulos para este grupo" onClick={() => onConfiguracoes(g)} />
       </>
     )}

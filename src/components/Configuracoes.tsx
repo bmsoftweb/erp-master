@@ -66,6 +66,7 @@ export const Configuracoes: React.FC<{ usuario: Usuario; grupo: Grupo; onVoltar:
   return (
     <Tela
       titulo="Configurações"
+      caminho={[{ nome: 'Grupos', onClick: onVoltar }]}
       subtitulo={`Configurações dos módulos do grupo ${grupo.nome}`}
       acoes={
         <button type="button" onClick={onVoltar} title="Volta para a lista de grupos" className="shrink-0 inline-flex items-center gap-1.5 h-[34px] px-3 rounded-md text-xs font-medium text-stone-600 dark:text-stone-300 border border-stone-300 dark:border-stone-700 cursor-pointer hover:bg-stone-100 dark:hover:bg-stone-800">

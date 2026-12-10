@@ -60,9 +60,10 @@ export const Usuarios: React.FC<{ usuario: Usuario; grupo?: Grupo; onVoltar?: ()
     <CadastroCrm<UsuarioLista, Form>
       cadastro="usuarios"
       titulo="Usuários"
+      caminho={onVoltar && [{ nome: 'Grupos', onClick: onVoltar }]}
       subtitulo={grupo ? `Usuários do grupo ${grupo.nome}` : 'Usuários do ERP: login do Master e dos módulos'}
       filtro={grupo && ((u) => u.grupo_id === grupo.id)}
-      barraExtra={
+      acoesTopo={
         onVoltar && (
           <button type="button" onClick={onVoltar} title="Volta para a lista de grupos" className="shrink-0 inline-flex items-center gap-1.5 h-[34px] px-3 rounded-md text-xs font-medium text-stone-600 dark:text-stone-300 border border-stone-300 dark:border-stone-700 cursor-pointer hover:bg-stone-100 dark:hover:bg-stone-800">
             <ArrowLeft className="w-3.5 h-3.5" />

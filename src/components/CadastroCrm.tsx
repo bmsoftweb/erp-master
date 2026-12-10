@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Pencil, Trash2 } from 'lucide-react';
-import { Tela } from './Tela';
+import { Tela, type Passo } from './Tela';
 import { ListaCrm, type ColunaLista } from './ListaCrm';
 import { FormCrm } from './FormCrm';
 import { AvisoErro, Toast } from './AvisoErro';
@@ -18,6 +18,8 @@ interface Props<T extends { id: number }, F> {
   /** Dentro de outra tela: sem o cabeçalho próprio (Tela) */
   embutido?: boolean;
   titulo: string;
+  /** Caminho das telas "mães" antes do título ("Grupos > Empresas") */
+  caminho?: Passo[];
   subtitulo: string;
   /** Nome do registro, ex.: "Grupo" (rodapé do formulário e mensagens) */
   registro: string;
@@ -45,6 +47,8 @@ interface Props<T extends { id: number }, F> {
   filtro?: (r: T) => boolean;
   /** Controles a mais na barra da lista */
   barraExtra?: React.ReactNode;
+  /** Botões no cabeçalho da tela, à direita do título (ex.: voltar para a tela anterior) */
+  acoesTopo?: React.ReactNode;
   /** Só a lista: sem Novo, Editar e Excluir (o servidor também recusa) */
   somenteLeitura?: boolean;
 }
@@ -53,7 +57,7 @@ interface Props<T extends { id: number }, F> {
  * Cadastro no padrão do bm-estoque: lista (ListaCrm) ocupando a tela e, ao incluir ou editar, o formulário
  * (FormCrm) no lugar dela, com Cancelar e Salvar fixos no pé.
  */
-export function CadastroCrm<T extends { id: number }, F extends object>({ cadastro, fonte, embutido, titulo, subtitulo, registro, feminino, colunas, novo, doRegistro, campos, validar, nomeDe, inativa, aoCarregar, acoesExtras, acoesEmMenu, filtro, barraExtra, somenteLeitura }: Props<T, F>) {
+export function CadastroCrm<T extends { id: number }, F extends object>({ cadastro, fonte, embutido, titulo, caminho, subtitulo, registro, feminino, colunas, novo, doRegistro, campos, validar, nomeDe, inativa, aoCarregar, acoesExtras, acoesEmMenu, filtro, barraExtra, acoesTopo, somenteLeitura }: Props<T, F>) {
   const [linhas, setLinhas] = useState<T[]>([]);
   const [carregando, setCarregando] = useState(true);
   const [form, setForm] = useState<F | null>(null);
@@ -183,7 +187,7 @@ export function CadastroCrm<T extends { id: number }, F extends object>({ cadast
     </>
   );
   return embutido ? conteudo : (
-    <Tela titulo={titulo} subtitulo={subtitulo}>
+    <Tela titulo={titulo} caminho={caminho} subtitulo={subtitulo} acoes={acoesTopo}>
       {conteudo}
     </Tela>
   );

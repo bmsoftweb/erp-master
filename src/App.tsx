@@ -54,10 +54,12 @@ export default function App() {
   const [grupoEmpresas, setGrupoEmpresas] = useState<Grupo | null>(null);
   const [grupoConfig, setGrupoConfig] = useState<Grupo | null>(null);
   const [grupoUsuarios, setGrupoUsuarios] = useState<Grupo | null>(null);
+  const [grupoPerfis, setGrupoPerfis] = useState<Grupo | null>(null);
   const navegar = (tab: string) => {
     setGrupoEmpresas(null);
     setGrupoConfig(null);
     setGrupoUsuarios(null);
+    setGrupoPerfis(null);
     setActiveTab(tab);
   };
 
@@ -206,10 +208,12 @@ export default function App() {
                 <Empresas usuario={usuario} grupo={grupoEmpresas} onVoltar={() => setGrupoEmpresas(null)} />
               ) : grupoUsuarios ? (
                 <Usuarios usuario={usuario} grupo={grupoUsuarios} onVoltar={() => setGrupoUsuarios(null)} />
+              ) : grupoPerfis ? (
+                <Perfis usuario={usuario} grupo={grupoPerfis} onVoltar={() => setGrupoPerfis(null)} />
               ) : grupoConfig ? (
                 <Configuracoes usuario={usuario} grupo={grupoConfig} onVoltar={() => setGrupoConfig(null)} />
               ) : (
-                <Grupos usuario={usuario} onEmpresas={setGrupoEmpresas} onUsuarios={setGrupoUsuarios} onConfiguracoes={setGrupoConfig} />
+                <Grupos usuario={usuario} onEmpresas={setGrupoEmpresas} onUsuarios={setGrupoUsuarios} onPerfis={setGrupoPerfis} onConfiguracoes={setGrupoConfig} />
               ))}
             {tela === 'usuarios' && <Usuarios usuario={usuario} />}
             {tela === 'perfis' && <Perfis usuario={usuario} />}

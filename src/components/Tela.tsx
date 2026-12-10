@@ -4,8 +4,16 @@ import { Loader2, Menu } from 'lucide-react';
 /** Abre o menu lateral no celular (fornecido pelo App; null = tela sem menu, nível user) */
 export const AbrirMenuMobile = createContext<(() => void) | null>(null);
 
+/** Tela de onde esta foi aberta (tela "mãe"); com onClick, volta para ela */
+export interface Passo {
+  nome: string;
+  onClick?: () => void;
+}
+
 interface TelaProps {
   titulo: string;
+  /** Caminho até esta tela, antes do título: "Grupos > Empresas" */
+  caminho?: Passo[];
   subtitulo?: React.ReactNode;
   /** Botões à direita do header (ex.: "Novo") */
   acoes?: React.ReactNode;
@@ -15,7 +23,7 @@ interface TelaProps {
 }
 
 /** Header da tela + área de trabalho com rolagem (padrão crmWeb) */
-export const Tela: React.FC<TelaProps> = ({ titulo, subtitulo, acoes, centro, children }) => {
+export const Tela: React.FC<TelaProps> = ({ titulo, caminho, subtitulo, acoes, centro, children }) => {
   const abrirMenu = useContext(AbrirMenuMobile);
   return (
     <>
@@ -32,7 +40,21 @@ export const Tela: React.FC<TelaProps> = ({ titulo, subtitulo, acoes, centro, ch
               </button>
             )}
             <div className="min-w-0">
-              <h2 className="text-base sm:text-lg font-bold text-stone-900 dark:text-stone-100 leading-tight truncate">{titulo}</h2>
+              <h2 className="text-base sm:text-lg font-bold text-stone-900 dark:text-stone-100 leading-tight truncate">
+                {caminho?.map((p, i) => (
+                  <React.Fragment key={i}>
+                    {p.onClick ? (
+                      <button type="button" onClick={p.onClick} className="font-semibold text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100 cursor-pointer">
+                        {p.nome}
+                      </button>
+                    ) : (
+                      <span className="font-semibold text-stone-500 dark:text-stone-400">{p.nome}</span>
+                    )}
+                    <span className="mx-1.5 font-normal text-stone-400 dark:text-stone-500">&gt;</span>
+                  </React.Fragment>
+                ))}
+                {titulo}
+              </h2>
               {subtitulo && <div className="text-[11px] text-stone-500 dark:text-stone-400 truncate hidden sm:block">{subtitulo}</div>}
             </div>
           </div>

@@ -3,7 +3,7 @@ import { ArrowLeft, FileKey2, Images, LayoutGrid, Mail, ShieldCheck, Trash2 } fr
 import { SmtpEmpresa } from './SmtpEmpresa';
 import { ModulosEmpresa } from './ModulosEmpresa';
 import { ImagensPdvEmpresa } from './ImagensPdvEmpresa';
-import { Tela, Cartao, Carregando } from './Tela';
+import { Tela, Cartao, Carregando, type Passo } from './Tela';
 import { FormCrm, Campo, INPUT_CLASS, HINT_CLASS } from './FormCrm';
 import { Toast } from './AvisoErro';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -66,7 +66,7 @@ const ABAS = [
   ['imagensCliente', Images, 'Imagens da tela do cliente'],
 ] as const;
 
-export const ConfiguracoesEmpresa: React.FC<{ usuario: Usuario; empresa: Empresa; onVoltar: () => void }> = ({ usuario, empresa, onVoltar }) => {
+export const ConfiguracoesEmpresa: React.FC<{ usuario: Usuario; empresa: Empresa; onVoltar: () => void; caminho?: Passo[] }> = ({ usuario, empresa, onVoltar, caminho }) => {
   const [aba, setAba] = useState<(typeof ABAS)[number][0]>('certificados');
   // undefined = carregando; null = sem certificado
   const [certificado, setCertificado] = useState<Certificado | null | undefined>(undefined);
@@ -111,6 +111,7 @@ export const ConfiguracoesEmpresa: React.FC<{ usuario: Usuario; empresa: Empresa
   return (
     <Tela
       titulo="Configurações"
+      caminho={caminho ?? [{ nome: 'Empresas', onClick: onVoltar }]}
       subtitulo={`Configurações da empresa ${empresa.nome_fantasia || empresa.razao_social}`}
       acoes={
         <button type="button" onClick={onVoltar} title="Volta para a lista de empresas" className="shrink-0 inline-flex items-center gap-1.5 h-[34px] px-3 rounded-md text-xs font-medium text-stone-600 dark:text-stone-300 border border-stone-300 dark:border-stone-700 cursor-pointer hover:bg-stone-100 dark:hover:bg-stone-800">

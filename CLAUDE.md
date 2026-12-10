@@ -65,7 +65,10 @@ bm-estoque (ERP BMsoft): só tabelas `sys_*`.
   `<app>/api/entrar`) entram com `#sso=<token>&tela=<aba ou rota>`. Visual como o organograma do erp-lite: card de
   módulo grande, nome em MAIÚSCULAS e sem a sigla; card de tela pequeno (160 × 30), pendurado à direita do card de
   cima com a linha descendo pela esquerda dele; encaixe de 4 px ao soltar (os pontinhos do fundo são só referência).
-- Usuários também abre pela ação "Usuários" da lista de Grupos, filtrada pelo grupo ("← Grupos" volta; Novo já vem com o grupo).
+- Usuários e Perfis também abrem pelas ações "Usuários" e "Perfis" da lista de Grupos, filtrados pelo grupo ("← Grupos" volta; Novo já vem com o grupo).
+  O botão de voltar para a tela anterior fica sempre no cabeçalho, à direita do título (`acoesTopo` do CadastroCrm,
+  `acoes` do `Tela`), nunca na barra da lista. Tela aberta por outra mostra o caminho antes do título (`caminho` do `Tela` e do
+  CadastroCrm: "Grupos > Empresas > Configurações", cada tela anterior clicável).
   A lista de Grupos tem 5 ações para o super: vão no menu "..." (`acoesEmMenu` do `CadastroCrm`).
 - Empresas não tem item no menu: abre pela ação "Empresas" da lista de Grupos, sempre filtrada pelo grupo (sem
   desfiltrar; "← Grupos" ou o menu voltam).
