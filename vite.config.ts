@@ -10,8 +10,5 @@ export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(JSON.parse(fs.readFileSync(path.resolve(__dirname, 'package.json'), 'utf-8')).version),
   },
-  server: {
-    // Porta de HMR própria, para rodar junto com os outros apps BMsoft (o crmWeb usa 24679)
-    hmr: process.env.DISABLE_HMR === 'true' ? false : { port: 24680 },
-  },
+  // HMR na mesma porta do app (server.ts)
 });

@@ -2,6 +2,10 @@
 
 Mais recente primeiro. PATCH a cada envio ao GitHub; MAJOR/MINOR só quando pedido.
 
+## 0.1.17 — 2026-12-10
+
+- Desenvolvimento: o HMR do Vite passa a usar a mesma porta do app (sem a porta 24680 disputada com os outros projetos).
+
 ## 0.1.16 — 2026-12-09
 
 - Banco do ERP pelo login (`server/banco.ts`): quem está no `bmsoft.login_banco` usa o banco dele (a demonstração é o `bmerp_999999`); os outros continuam no `bmerp_000000`. O cadastro de usuários mantém a tabela, e o link dos módulos adaptados leva o banco.
