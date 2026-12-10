@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, ChevronRight, LayoutGrid, Loader2, LogOut, RotateCcw, Save, SquareDashed, Tag, Type, X } from 'lucide-react';
+import { ChevronDown, ChevronRight, LayoutGrid, LayoutTemplate, Loader2, Minus, LogOut, RotateCcw, Save, SquareDashed, Tag, Type, X } from 'lucide-react';
 import { Tela, Carregando } from './Tela';
 import { AvisoErro, Toast } from './AvisoErro';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -18,7 +18,7 @@ const TW = 160;
 const TH = 30;
 type Caixa = { x: number; y: number; w: number; h: number };
 const GRADE = 20; // pontinhos do fundo (referência)
-const ENCAIXE = 2; // passo em que o card se encaixa ao soltar
+const ENCAIXE = 4; // passo em que o card se encaixa ao soltar
 const encaixar = (v: number) => Math.max(0, Math.round(v / ENCAIXE) * ENCAIXE);
 /** Módulo ainda sem posição: entra numa fileira no alto, 6 por linha */
 const posPadrao = (i: number) => ({
@@ -217,6 +217,7 @@ export const Organograma: React.FC<{
   const [removendo, setRemovendo] = useState<[number, number] | null>(null);
   const [nomeando, setNomeando] = useState<{ id: number | null; nome: string; lugar?: { x: number; y: number } } | null>(null);
   const [tirandoCard, setTirandoCard] = useState<number | null>(null);
+  const [criandoPadrao, setCriandoPadrao] = useState(false);
   const [paletaAberta, setPaletaAberta] = useState<number | null>(null);
   const [puxando, setPuxando] = useState<{
     de: number;
@@ -293,7 +294,7 @@ export const Organograma: React.FC<{
           if (!c) continue; // pai também é filho e ainda não tem lugar: na próxima volta
           const penduradas = ligacoes.filter(([x, y]) => x === m.pai_id && ehOpcao(o, y)).length;
           nos[m.pai_id] = { x: c.x, y: c.y };
-          nos[m.id] = { x: c.x + 60, y: encaixar(c.y + c.h + 2) + penduradas * (TH + 2) };
+          nos[m.id] = { x: c.x + 60, y: c.y + c.h + 2 + penduradas * (TH + 2) };
           if (!ligacoes.some(([x, y]) => (x === m.pai_id && y === m.id) || (x === m.id && y === m.pai_id))) ligacoes.push([m.pai_id, m.id]);
         }
       return { ...o, nos, ligacoes };
@@ -324,7 +325,12 @@ export const Organograma: React.FC<{
     Object.keys(org.pontos ?? {}).forEach((k) => ponto(+k));
     return p;
   }, [modulos, filhos, org.nos, org.nomes, org.atalhos, org.pontos, org.ligacoes]);
-  const caixas = [...Object.values(pos), ...Object.values(org.areas ?? {}), ...Object.values(org.textos ?? {}).map((t) => ({ ...t, w: 200, h: t.tamanho }))];
+  const caixas = [
+    ...Object.values(pos),
+    ...Object.values(org.areas ?? {}),
+    ...Object.values(org.textos ?? {}).map((t) => ({ ...t, w: 200, h: t.tamanho })),
+    ...Object.values(org.linhas ?? {}).map((l) => ({ x: Math.max(l.x1, l.x2), y: Math.max(l.y1, l.y2), w: 0, h: 0 })),
+  ];
   const largura = Math.max(1200, ...caixas.map((p) => p.x + p.w + 200));
   const altura = Math.max(700, ...caixas.map((p) => p.y + p.h + 200));
   // Grupo: editar (nome e cor), remover e arrastar (pela faixa do nome leva junto os cards que estão dentro; pelo canto,
@@ -380,6 +386,27 @@ export const Organograma: React.FC<{
   const [editandoTexto, setEditandoTexto] = useState<(Omit<Texto, 'x' | 'y'> & { id: number | null; lugar?: { x: number; y: number } }) | null>(null);
   const [tirandoTexto, setTirandoTexto] = useState<number | null>(null);
   const arrastoTexto = useRef<{ id: number; x0: number; y0: number; x: number; y: number } | null>(null);
+  // Linha solta: arrastar a linha move; as bolinhas das pontas (aparecem com a linha marcada) mudam o traçado; duplo
+  // clique muda a espessura e a cor; X remove
+  type Linha = NonNullable<DadosOrganograma['linhas']>[string];
+  const [linhaAtiva, setLinhaAtiva] = useState<number | null>(null);
+  const [editandoLinha, setEditandoLinha] = useState<{ id: number; espessura: number; cor: string } | null>(null);
+  const [tirandoLinha, setTirandoLinha] = useState<number | null>(null);
+  const arrastoLinha = useRef<{ id: number; modo: 'mover' | 'p1' | 'p2'; x0: number; y0: number; l: Linha } | null>(null);
+  const pegarLinha = (e: React.PointerEvent, id: number, modo: 'mover' | 'p1' | 'p2') => {
+    if (!editor || e.button !== 0) return;
+    e.stopPropagation();
+    (e.currentTarget as Element).setPointerCapture(e.pointerId); // no próprio elemento: o duplo clique continua chegando nele
+    const q = pontoNaArea(e);
+    arrastoLinha.current = { id, modo, x0: q.x, y0: q.y, l: org.linhas![id] };
+    setLinhaAtiva(id);
+  };
+  const linhaNova = (lugar = { x: 40, y: 40 }) => {
+    const id = novoId(org);
+    setOrg((o) => ({ ...o, linhas: { ...o.linhas, [id]: { x1: lugar.x, y1: lugar.y, x2: lugar.x + 200, y2: lugar.y, espessura: 2, cor: '#78716c' } } }));
+    setLinhaAtiva(id);
+    setAlterado(true);
+  };
   const textoNovo = (lugar?: { x: number; y: number }) => setEditandoTexto({ id: null, texto: '', tamanho: 16, fonte: 'padrao', cor: '#44403c', lugar });
   const salvarTexto = () => {
     const ed = editandoTexto;
@@ -402,9 +429,12 @@ export const Organograma: React.FC<{
   };
   /** Move os cards do arrasto o mesmo tanto (dx, dy) a partir de onde estavam */
   const mover = (inicio: Record<number, { x: number; y: number }>, dx: number, dy: number) => {
+    // O encaixe vale para o primeiro card (o arrastado); os outros andam o mesmo tanto e mantêm a distância entre eles
+    const r = Object.values(inicio)[0];
+    if (r) (dx = encaixar(r.x + dx) - r.x), (dy = encaixar(r.y + dy) - r.y);
     setOrg((o) => ({
       ...o,
-      nos: { ...o.nos, ...Object.fromEntries(Object.entries(inicio).map(([k, v]) => [k, { x: encaixar(v.x + dx), y: encaixar(v.y + dy) }])) },
+      nos: { ...o.nos, ...Object.fromEntries(Object.entries(inicio).map(([k, v]) => [k, { x: Math.max(0, v.x + dx), y: Math.max(0, v.y + dy) }])) },
     }));
     setAlterado(true);
   };
@@ -415,8 +445,16 @@ export const Organograma: React.FC<{
     if (a && !a.mexeu && m?.url) onAbrir(m, ir).catch((e) => setErro(e.message));
   };
   const novoId = (o: DadosOrganograma) =>
-    Math.min(0, ...[...Object.keys(o.nomes ?? {}), ...Object.keys(o.pontos ?? {}), ...Object.keys(o.areas ?? {}), ...Object.keys(o.textos ?? {})].map(Number)) -
-    1;
+    Math.min(
+      0,
+      ...[
+        ...Object.keys(o.nomes ?? {}),
+        ...Object.keys(o.pontos ?? {}),
+        ...Object.keys(o.areas ?? {}),
+        ...Object.keys(o.textos ?? {}),
+        ...Object.keys(o.linhas ?? {}),
+      ].map(Number),
+    ) - 1;
   /** Caminho da ligação a→b (com os lados, quando foi puxada de um lado do card) */
   const rotaDe = (o: DadosOrganograma, a: number, b: number) => {
     const l = o.ligacoes.find(([x, y]) => x === a && y === b);
@@ -441,11 +479,16 @@ export const Organograma: React.FC<{
   const lugarPendurado = (o: DadosOrganograma, de: number) => {
     const a = pos[de];
     const filhas = o.ligacoes.filter(([x, y]) => x === de && ehOpcao(o, y)).length;
-    return { x: a.x + 60, y: encaixar(a.y + a.h + 2) + filhas * (TH + 2) };
+    return { x: a.x + 60, y: a.y + a.h + 2 + filhas * (TH + 2) };
   };
   // Tela arrastada da paleta: vira card de tela onde foi solta; solta em cima de um card, já fica pendurada e ligada nele
   const soltarTela = (e: React.DragEvent) => {
     // Componente (seção Componentes da paleta): card de organização no lugar em que foi solto
+    if (e.dataTransfer.getData('application/x-bm-componente') === 'linha') {
+      e.preventDefault();
+      const r = area.current!.getBoundingClientRect();
+      return linhaNova({ x: encaixar(e.clientX - r.left - 100), y: encaixar(e.clientY - r.top) });
+    }
     if (e.dataTransfer.getData('application/x-bm-componente') === 'texto') {
       e.preventDefault();
       const r = area.current!.getBoundingClientRect();
@@ -481,12 +524,57 @@ export const Organograma: React.FC<{
     });
     setAlterado(true);
   };
+  /**
+   * Organograma padrão (botão "Criar Padrão"): uma coluna por módulo principal, 6 por fileira, com os módulos filhos e
+   * as telas do menu (TELAS_MODULOS) pendurados embaixo e ligados. Substitui o desenho da tela (vale ao gravar).
+   */
+  const criarPadrao = () => {
+    const lista = modulos ?? [];
+    const ids = new Set(lista.map((m) => m.id));
+    const raiz = (m: (typeof lista)[number]) => {
+      for (let p = m, volta = 0; volta < 20; volta++) {
+        if (!(p.pai_id > 0) || !ids.has(p.pai_id)) return p.id;
+        p = lista.find((x) => x.id === p.pai_id)!;
+      }
+      return m.id;
+    };
+    const o: DadosOrganograma = { nos: {}, ligacoes: [], nomes: {}, atalhos: {} };
+    let id = -1;
+    const fundo = [20, 20, 20, 20, 20, 20]; // onde cada coluna termina: o módulo de baixo começa logo depois do de cima
+    lista
+      .filter((m) => raiz(m) === m.id)
+      .forEach((m, i) => {
+        const x = 20 + (i % 6) * (W + 40),
+          y = fundo[i % 6];
+        o.nos[m.id] = { x, y };
+        let n = 0;
+        const pendura = (de: number, para: number) => {
+          o.nos[para] = { x: x + 60, y: y + H + 2 + n++ * (TH + 2) };
+          o.ligacoes.push([de, para]);
+        };
+        for (const f of lista.filter((c) => c.id !== m.id && raiz(c) === m.id)) pendura(f.pai_id, f.id);
+        if (m.url)
+          for (const [ir, nome] of TELAS_MODULOS[m.sigla] ?? []) {
+            o.nomes![id] = nome;
+            o.atalhos![id] = { modulo: m.id, ir };
+            pendura(m.id, id--);
+          }
+        fundo[i % 6] = Math.ceil((y + H + 2 + n * (TH + 2) + 60) / ENCAIXE) * ENCAIXE;
+      });
+    setOrg(o);
+    setSelecao([]);
+    setAlterado(true);
+    setCriandoPadrao(false);
+  };
   const iniciarArrasto = (e: React.PointerEvent<HTMLDivElement>, id: number) => {
     if ((e.target as HTMLElement).closest('[data-alca]') || !editor) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     const q = pontoNaArea(e);
     const junto = selecao.includes(id) ? selecao.filter((k) => pos[k]?.w) : [id];
     if (!selecao.includes(id)) setSelecao([]);
+    // As opções de menu penduradas (ligadas a partir do card, em cascata) vão junto
+    for (let i = 0; i < junto.length; i++)
+      for (const [de, para] of org.ligacoes) if (de === junto[i] && ehOpcao(org, para) && pos[para]?.w && !junto.includes(para)) junto.push(para);
     arrasto.current = { id, x0: q.x, y0: q.y, mexeu: false, inicio: Object.fromEntries(junto.map((k) => [k, { x: pos[k].x, y: pos[k].y }])) };
   };
 
@@ -579,6 +667,7 @@ export const Organograma: React.FC<{
         pontos: org.pontos ?? {},
         areas: org.areas ?? {},
         textos: org.textos ?? {},
+        linhas: org.linhas ?? {},
       });
       setOrg((o) => ({ ...o, nos }));
       setAlterado(false);
@@ -662,6 +751,16 @@ export const Organograma: React.FC<{
               )}
               <button
                 type="button"
+                disabled={gravando || !modulos?.length}
+                onClick={() => setCriandoPadrao(true)}
+                title="Criar Padrão"
+                data-dica-desc="Monta o organograma com todos os módulos e as telas do menu de cada um"
+                className={`${BOTAO_SECUNDARIO} whitespace-nowrap`}
+              >
+                <LayoutTemplate className="w-4 h-4" /> Criar Padrão
+              </button>
+              <button
+                type="button"
                 disabled={!alterado || gravando}
                 onClick={() => carregar(grupoId)}
                 title="Descartar"
@@ -728,6 +827,20 @@ export const Organograma: React.FC<{
                   return setPuxando({ de: id, ...p, novo: true });
                 }
                 if (laco) return setLaco({ ...laco, ...p });
+                const ln = arrastoLinha.current;
+                if (ln) {
+                  const dx = p.x - ln.x0,
+                    dy = p.y - ln.y0;
+                  const { l } = ln;
+                  const nova =
+                    ln.modo === 'mover'
+                      ? { x1: encaixar(l.x1 + dx), y1: encaixar(l.y1 + dy), x2: encaixar(l.x2 + dx), y2: encaixar(l.y2 + dy) }
+                      : ln.modo === 'p1'
+                        ? { x1: encaixar(l.x1 + dx), y1: encaixar(l.y1 + dy) }
+                        : { x2: encaixar(l.x2 + dx), y2: encaixar(l.y2 + dy) };
+                  setOrg((o) => ({ ...o, linhas: { ...o.linhas, [ln.id]: { ...o.linhas![ln.id], ...nova } } }));
+                  return setAlterado(true);
+                }
                 const t = arrastoTexto.current;
                 if (t) {
                   const lugar = { x: encaixar(t.x + p.x - t.x0), y: encaixar(t.y + p.y - t.y0) };
@@ -758,11 +871,13 @@ export const Organograma: React.FC<{
                 if (!editor || e.button !== 0 || (alvo !== e.currentTarget && alvo.tagName.toLowerCase() !== 'svg')) return;
                 e.currentTarget.setPointerCapture(e.pointerId);
                 const p = pontoNaArea(e);
+                setLinhaAtiva(null);
                 setLaco({ x0: p.x, y0: p.y, ...p });
               }}
               onPointerUp={(e) => {
                 arrastoArea.current = null;
                 arrastoTexto.current = null;
+                arrastoLinha.current = null;
                 const l = linha.current;
                 linha.current = null;
                 if (l) setRemovendo([l.a, l.b]);
@@ -824,6 +939,64 @@ export const Organograma: React.FC<{
                   </div>
                 );
               })}
+
+              {/* Linhas soltas: a faixa larga e invisível pega o clique; marcada, mostra as pontas e o X */}
+              <svg className="absolute inset-0 pointer-events-none" width={largura} height={altura}>
+                {Object.entries(org.linhas ?? {}).map(([k, l]) => (
+                  <g key={k}>
+                    {linhaAtiva === +k && (
+                      <line x1={l.x1} y1={l.y1} x2={l.x2} y2={l.y2} stroke="#3b82f6" strokeOpacity={0.35} strokeWidth={l.espessura + 6} strokeLinecap="round" />
+                    )}
+                    <line x1={l.x1} y1={l.y1} x2={l.x2} y2={l.y2} stroke={l.cor} strokeWidth={l.espessura} strokeLinecap="round" />
+                    {editor && (
+                      <line
+                        x1={l.x1}
+                        y1={l.y1}
+                        x2={l.x2}
+                        y2={l.y2}
+                        stroke="transparent"
+                        strokeWidth={Math.max(12, l.espessura + 8)}
+                        className="cursor-grab active:cursor-grabbing"
+                        style={{ pointerEvents: 'stroke', touchAction: 'none' }}
+                        onPointerDown={(e) => pegarLinha(e, +k, 'mover')}
+                        onDoubleClick={() => setEditandoLinha({ id: +k, espessura: l.espessura, cor: l.cor })}
+                      >
+                        <title>Linha: arraste para mover; duplo clique muda a espessura e a cor</title>
+                      </line>
+                    )}
+                  </g>
+                ))}
+              </svg>
+              {editor &&
+                linhaAtiva !== null &&
+                org.linhas?.[linhaAtiva] &&
+                (() => {
+                  const l = org.linhas[linhaAtiva];
+                  const ponta = (modo: 'p1' | 'p2', x: number, y: number) => (
+                    <span
+                      key={modo}
+                      onPointerDown={(e) => pegarLinha(e, linhaAtiva, modo)}
+                      title="Arraste a ponta"
+                      className="absolute w-3 h-3 -ml-1.5 -mt-1.5 rounded-full bg-white dark:bg-stone-900 border-2 border-blue-500 cursor-crosshair z-10"
+                      style={{ left: x, top: y, touchAction: 'none' }}
+                    />
+                  );
+                  return (
+                    <>
+                      {ponta('p1', l.x1, l.y1)}
+                      {ponta('p2', l.x2, l.y2)}
+                      <button
+                        type="button"
+                        onClick={() => setTirandoLinha(linhaAtiva)}
+                        title="Remover linha"
+                        className="absolute w-4 h-4 -ml-2 rounded-full bg-white dark:bg-stone-900 border border-stone-300 dark:border-stone-700 text-stone-400 hover:text-rose-600 flex items-center justify-center cursor-pointer z-10"
+                        style={{ left: (l.x1 + l.x2) / 2, top: (l.y1 + l.y2) / 2 - l.espessura / 2 - 22 }}
+                      >
+                        <X className="w-2.5 h-2.5" />
+                      </button>
+                    </>
+                  );
+                })()}
 
               {/* Textos soltos: arraste para mover; duplo clique edita; X remove */}
               {Object.entries(org.textos ?? {}).map(([k, t]) => (
@@ -1042,6 +1215,7 @@ export const Organograma: React.FC<{
                   ['card', 'Novo card', 'Card só para organizar o desenho, com nome (não abre nada)', Tag],
                   ['grupo', 'Grupo', 'Retângulo com nome e cor para juntar cards (departamentos, por exemplo): redimensione pelo canto', SquareDashed],
                   ['texto', 'Texto', 'Texto solto no desenho, com tamanho da fonte, fonte e cor', Type],
+                  ['linha', 'Linha', 'Linha solta no desenho, com espessura e cor: arraste as pontas para mudar o traçado', Minus],
                 ] as const
               ).map(([tipo, rotulo, desc, IconeComp]) => (
                 <div
@@ -1056,7 +1230,9 @@ export const Organograma: React.FC<{
                       ? setEditandoArea({ id: null, nome: '', cor: 'azul' })
                       : tipo === 'texto'
                         ? textoNovo()
-                        : setNomeando({ id: null, nome: '' })
+                        : tipo === 'linha'
+                          ? linhaNova()
+                          : setNomeando({ id: null, nome: '' })
                   }
                   title={rotulo}
                   data-dica-desc={desc}
@@ -1249,6 +1425,76 @@ export const Organograma: React.FC<{
           </div>
         </ConfirmDialog>
       )}
+      {editandoLinha && (
+        <ConfirmDialog
+          titulo="Linha"
+          mensagem="Espessura e cor da linha. Arraste a linha para mover e as pontas para mudar o traçado."
+          confirmar="Salvar"
+          tom="normal"
+          onCancelar={() => setEditandoLinha(null)}
+          onConfirmar={() => {
+            const ed = editandoLinha;
+            if (!(ed.espessura >= 1 && ed.espessura <= 20)) throw new Error('Espessura entre 1 e 20.');
+            setOrg((o) => ({ ...o, linhas: { ...o.linhas, [ed.id]: { ...o.linhas![ed.id], espessura: ed.espessura, cor: ed.cor } } }));
+            setAlterado(true);
+            setEditandoLinha(null);
+          }}
+        >
+          <div className="grid grid-cols-[100px_60px_1fr] gap-3 items-end">
+            <label className="text-[11px] text-stone-500 dark:text-stone-400">
+              Espessura (px)
+              <input
+                autoFocus
+                inputMode="numeric"
+                value={editandoLinha.espessura || ''}
+                onChange={(e) => setEditandoLinha({ ...editandoLinha, espessura: Number(e.target.value.replace(/\D/g, '').slice(0, 2)) })}
+                onFocus={(e) => e.target.select()}
+                data-obrigatorio
+                className={`${INPUT_CLASS} w-full text-right`}
+              />
+            </label>
+            <label className="text-[11px] text-stone-500 dark:text-stone-400">
+              Cor
+              <input
+                type="color"
+                value={editandoLinha.cor}
+                onChange={(e) => setEditandoLinha({ ...editandoLinha, cor: e.target.value })}
+                title="Cor da linha"
+                className="block w-full h-[34px] rounded-md border border-stone-200 dark:border-stone-700 bg-transparent cursor-pointer"
+              />
+            </label>
+            <svg height={34} className="w-full rounded-lg bg-stone-50 dark:bg-stone-800/60">
+              <line
+                x1="12"
+                y1="17"
+                x2="94%"
+                y2="17"
+                stroke={editandoLinha.cor}
+                strokeWidth={Math.min(editandoLinha.espessura || 1, 20)}
+                strokeLinecap="round"
+              />
+            </svg>
+          </div>
+        </ConfirmDialog>
+      )}
+      {tirandoLinha !== null && (
+        <ConfirmDialog
+          titulo="Remover linha"
+          mensagem="A linha sai do organograma (vale ao gravar)."
+          confirmar="Remover"
+          tom="perigo"
+          onCancelar={() => setTirandoLinha(null)}
+          onConfirmar={() => {
+            setOrg((o) => {
+              const { [tirandoLinha]: _l, ...linhas } = o.linhas ?? {};
+              return { ...o, linhas };
+            });
+            setAlterado(true);
+            setLinhaAtiva(null);
+            setTirandoLinha(null);
+          }}
+        />
+      )}
       {tirandoTexto !== null && (
         <ConfirmDialog
           titulo="Remover texto"
@@ -1281,6 +1527,16 @@ export const Organograma: React.FC<{
             setAlterado(true);
             setTirandoArea(null);
           }}
+        />
+      )}
+      {criandoPadrao && (
+        <ConfirmDialog
+          titulo="Criar Padrão"
+          mensagem="Monta o organograma com todos os módulos e as telas do menu de cada um, no lugar do desenho atual (cards, grupos e textos saem). Só vale ao gravar; Descartar volta ao gravado."
+          confirmar="Criar"
+          tom="normal"
+          onCancelar={() => setCriandoPadrao(false)}
+          onConfirmar={criarPadrao}
         />
       )}
       {tirandoCard !== null && (

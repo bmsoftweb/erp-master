@@ -2,6 +2,13 @@
 
 Mais recente primeiro. PATCH a cada envio ao GitHub; MAJOR/MINOR só quando pedido.
 
+## 0.1.22 — 2026-12-10
+
+- Organograma: botão "Criar Padrão" monta o desenho com todos os módulos em 6 colunas (cada uma empilha os seus), com os módulos filhos e as telas do menu pendurados e ligados (vale ao gravar).
+- Componente "Linha": linha solta com espessura (1 a 20 px) e cor; arrastar move, as pontas mudam o traçado, duplo clique edita.
+- Arrastar um card leva junto as opções de menu penduradas nele.
+- Encaixe de 4 px ao soltar (as opções penduradas mantêm a folga de 2 px).
+
 ## 0.1.21 — 2026-12-10
 
 - Organograma: linha ligada em linha. Puxar de uma linha (ou soltar a bolinha de um card em cima dela) cria um ponto de junção, de onde sai a ligação nova; clique no ponto remove ele e as linhas dele.

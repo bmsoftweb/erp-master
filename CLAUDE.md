@@ -29,10 +29,12 @@ bm-estoque (ERP BMsoft): só tabelas `sys_*`.
   e ligado nele (vale ao gravar). Pontos de contato (bolinhas) no pé, em cima e dos lados do card: a do pé faz o
   caminho padrão; as outras gravam a ligação como `[de, para, lado de saída, lado de chegada]` (t, b, l, r; a chegada é o
   lado do outro card mais perto de onde soltou). Arrastar no espaço vazio marca os cards do retângulo (laço; Esc ou
-  clique no vazio desmarca); arrastar um marcado move todos juntos. Linha ligada em linha: puxar da linha (ou
+  clique no vazio desmarca); arrastar um marcado move todos juntos; arrastar um card leva junto as opções de menu penduradas nele (em cascata). Linha ligada em linha: puxar da linha (ou
   soltar a bolinha de um card em cima dela) cria um ponto de junção (`pontos: { <id negativo>: { em: [de, para], t } }`,
   t = fração do caminho; acompanha a linha), de onde sai a ligação nova; clique no ponto remove ele e as linhas dele;
   clique na linha remove a ligação (em cascata, com os pontos e as linhas puxadas dela).
+  "Criar Padrão" (quem monta) troca o desenho da tela pelos módulos principais em 6 colunas (cada uma empilha os seus, sem fileira), com os filhos
+  e todas as telas do `TELAS_MODULOS` pendurados e ligados (vale ao gravar).
   Painel à direita (quem monta): seção "Componentes" (por ora só "Novo card": arrasta até o desenho ou clica; card só
   de organização, id negativo, nome em `nomes`, liga e arrasta como os outros, não abre nada, duplo clique renomeia, X
   remove; "Grupo": retângulo com nome e cor por trás dos cards, para departamentos, em
@@ -40,7 +42,9 @@ bm-estoque (ERP BMsoft): só tabelas `sys_*`.
   arrasta o grupo com os cards que estão inteiros dentro, o canto muda o tamanho, duplo clique edita, X remove sem tirar os
   cards; o miolo deixa passar o clique (laço e cards); "Texto": texto solto (várias linhas) em
   `textos: { <id negativo>: { x, y, texto, tamanho, fonte, cor } }` (8 a 96 px, fontes em `FONTES_TEXTO`, cor `#rrggbb`),
-  arrasta, duplo clique edita, X remove; componente novo entra na lista dela no `Organograma.tsx`) e seção
+  arrasta, duplo clique edita, X remove; "Linha": linha solta em
+  `linhas: { <id negativo>: { x1, y1, x2, y2, espessura, cor } }` (1 a 20 px, cor `#rrggbb`): arrastar move, clicada mostra
+  as pontas (arrastar muda o traçado) e o X, duplo clique muda espessura e cor; componente novo entra na lista dela no `Organograma.tsx`) e seção
   "Módulos": as opções do menu de cada módulo (`src/utils/telasModulos.ts`: caminho, nome
   e o mesmo ícone do menu do módulo; tela nova lá, acrescente aqui) para arrastar até o desenho (solta em cima de um
   card, fica pendurada embaixo dele e já ligada); o card de tela grava
@@ -50,7 +54,7 @@ bm-estoque (ERP BMsoft): só tabelas `sys_*`.
   nela (`telaInicial` do `src/utils/origemMaster.ts` deles). NF-e, NFS-e e Bancos (siglas NFE, NFS, BAN; `sys_modulos.url` =
   `<app>/api/entrar`) entram com `#sso=<token>&tela=<aba ou rota>`. Visual como o organograma do erp-lite: card de
   módulo grande, nome em MAIÚSCULAS e sem a sigla; card de tela pequeno (160 × 30), pendurado à direita do card de
-  cima com a linha descendo pela esquerda dele; encaixe de 2 px ao soltar (os pontinhos do fundo são só referência).
+  cima com a linha descendo pela esquerda dele; encaixe de 4 px ao soltar (os pontinhos do fundo são só referência).
 - Empresas não tem item no menu: abre pela ação "Empresas" da lista de Grupos, sempre filtrada pelo grupo (sem
   desfiltrar; "← Grupos" ou o menu voltam).
 - Edição do grupo (toggle "Edição Lite" em Grupos, só o super): `sys_grupos.config.edicao = 'lite'`; sem a chave, é Pro. Grupo Lite usa o
