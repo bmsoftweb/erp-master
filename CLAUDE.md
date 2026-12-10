@@ -20,6 +20,22 @@ bm-estoque (ERP BMsoft): só tabelas `sys_*`.
   sem ela, a do grupo; sem nenhuma, o BMsoft (só no nível user). `CampoLogo` ajusta a imagem ao espaço (200 × 40 px,
   gravada em 400 × 80 WebP: zoom, arrastar, Caber/Preencher) e vai no corpo da gravação (`logo`: sem a chave mantém, ''
   remove). A lista nunca traz a imagem: `/api/<grupos|empresas>/:id/logo` e `/api/logo` (a do usuário).
+- Organograma (menu Sistemas; no nível user, botão no topo de Módulos): os módulos do usuário em cards que o super e o
+  admin arrastam, ligam (bolinha no pé do card) e gravam, um por grupo (o admin, o dele; o super escolhe o grupo), em
+  `sys_grupos.config.organograma` (`{ nos: { <modulo_id>: {x, y} }, ligacoes: [[de, para]], nomes: { <id negativo>: nome } }`). Só desenho: não muda
+  `pai_id` nem a tela de Módulos. O usuário comum só vê o do próprio grupo e clica para abrir o módulo. Card sem posição
+  fica no lugar dele na fileira do alto; gravar fixa a posição de todos. "Novo card" cria um card só de organização
+  (id negativo, nome em `nomes`): liga e arrasta como os outros, não abre nada, duplo clique renomeia, X remove.
+  Paleta "Telas" à direita (quem monta): as opções do menu de cada módulo (`src/utils/telasModulos.ts`: caminho, nome
+  e o mesmo ícone do menu do módulo; tela nova lá, acrescente aqui) para arrastar até o desenho (solta em cima de um
+  card, fica pendurada embaixo dele e já ligada); o card de tela grava
+  `atalhos: { <id negativo>: { modulo, ir } }` e abre o módulo direto na tela: o link leva `ir=/<tela>` e a entrada
+  automática (`server/auth.ts`) de vendas, compras, estoque, financ, producao, report e pdv-admin redireciona para ela
+  (só `/[a-z0-9-]+`). CRM e B2B trocam de tela por estado interno: a entrada passa `?tela=<opção>` e a aba começa
+  nela (`telaInicial` do `src/utils/origemMaster.ts` deles). NF-e, NFS-e e Bancos (siglas NFE, NFS, BAN; `sys_modulos.url` =
+  `<app>/api/entrar`) entram com `#sso=<token>&tela=<aba ou rota>`. Visual como o organograma do erp-lite: card de
+  módulo grande, nome em MAIÚSCULAS e sem a sigla; card de tela pequeno (160 × 30), pendurado à direita do card de
+  cima com a linha descendo pela esquerda dele; encaixe de 2 px ao soltar (os pontinhos do fundo são só referência).
 - Empresas não tem item no menu: abre pela ação "Empresas" da lista de Grupos, sempre filtrada pelo grupo (sem
   desfiltrar; "← Grupos" ou o menu voltam).
 - Edição do grupo (toggle "Edição Lite" em Grupos, só o super): `sys_grupos.config.edicao = 'lite'`; sem a chave, é Pro. Grupo Lite usa o

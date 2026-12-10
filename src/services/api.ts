@@ -46,6 +46,18 @@ export const salvarCadastro = (cadastro: Cadastro, id: number | null, dados: obj
   chamar<{ id: number }>(id !== null ? 'PUT' : 'POST', id !== null ? `/api/${cadastro}/${id}` : `/api/${cadastro}`, dados);
 /** Logo gravada do grupo/empresa (data URL) e a do topo da tela de Módulos (empresa principal; sem ela, a do grupo) */
 export const lerLogo = (cadastro: 'grupos' | 'empresas', id: number) => get<{ imagem: string | null }>(`/api/${cadastro}/${id}/logo`);
+/** Organograma dos módulos de um grupo (só desenho): posição de cada módulo e as ligações entre eles */
+export interface DadosOrganograma {
+  nos: Record<string, { x: number; y: number }>;
+  ligacoes: [number, number][];
+  /** Cards só de organização (id negativo): o nome de cada um */
+  nomes?: Record<string, string>;
+  /** Cards de tela: abrem o módulo direto numa tela do menu dele */
+  atalhos?: Record<string, { modulo: number; ir: string }>;
+}
+/** grupo: só o super escolhe; os outros recebem o do próprio grupo */
+export const lerOrganograma = (grupo?: number) => get<{ grupo_id: number; organograma: DadosOrganograma | null }>(`/api/organograma${grupo !== undefined ? `?grupo=${grupo}` : ''}`);
+export const gravarOrganograma = (grupo: number, dados: DadosOrganograma) => chamar<void>('PUT', `/api/organograma?grupo=${grupo}`, dados);
 export const minhaLogo = () => get<{ imagem: string | null }>('/api/logo');
 export const excluirCadastro = (cadastro: Cadastro, id: number) => chamar<void>('DELETE', `/api/${cadastro}/${id}`);
 
@@ -229,5 +241,7 @@ export const lerModulosEmpresa = (empresaId: number) => get<number[]>(`/api/empr
 export const salvarModulosEmpresa = (empresaId: number, modulos: number[]) => chamar<void>('PUT', `/api/empresas/${empresaId}/modulos`, { modulos });
 export const meusModulos = () => get<Modulo[]>('/api/modulos');
 /** Endereço de acesso a um módulo, montado no servidor. volta:o módulo volta para este endereço do Master (com ?erro=) se não conseguir entrar; tema: o modo do Master */
-export const linkModulo = (id: number) =>
-  get<{ url: string }>(`/api/modulos/${id}/link?volta=${encodeURIComponent(window.location.origin + '/')}&tema=${temaAtual()}`);
+export const linkModulo = (id: number, ir?: string) =>
+  get<{ url: string }>(
+    `/api/modulos/${id}/link?volta=${encodeURIComponent(window.location.origin + '/')}&tema=${temaAtual()}${ir ? `&ir=${encodeURIComponent(ir)}` : ''}`,
+  );

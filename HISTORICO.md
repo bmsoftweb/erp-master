@@ -2,6 +2,14 @@
 
 Mais recente primeiro. PATCH a cada envio ao GitHub; MAJOR/MINOR só quando pedido.
 
+## 0.1.20 — 2026-12-10
+
+- Organograma (menu Sistemas; no nível user, botão no topo de Módulos): os módulos em cards que o super e o admin arrastam, ligam e gravam, um por grupo, em `sys_grupos.config.organograma`. Só desenho: não muda a tela de Módulos.
+- "Novo card": card só de organização, com nome, que não abre nada (duplo clique renomeia, X remove).
+- Paleta "Telas": as opções do menu de cada módulo, com o mesmo ícone do menu, para arrastar até o desenho; solta em cima de um card, fica pendurada embaixo dele e já ligada. Clicar no card de tela abre o módulo direto naquela tela (`ir` no link).
+- Visual como o organograma do erp-lite: card de módulo grande, nome em MAIÚSCULAS e sem a sigla; card de tela pequeno; encaixe de 2 px ao soltar.
+- NF-e, NFS-e e Bancos (siglas NFE, NFS, BAN) com banco do ERP por login e ícone próprio do Bancos.
+
 ## 0.1.19 — 2026-12-10
 
 - Logo do grupo e da empresa (campo Logo em Grupos e Empresas, só o super grava): aparece no topo da tela de Módulos no lugar do BMsoft. Vale a da empresa principal do usuário; sem ela, a do grupo. Script `D:/projetos/sqls/2026-12-10_logo_grupos_empresas.sql` (colunas `logo` e `logo_tipo`).

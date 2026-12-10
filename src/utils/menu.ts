@@ -1,4 +1,4 @@
-import { Code2, LayoutDashboard, Network, Package, Shield, Users, type LucideIcon } from 'lucide-react';
+import { Code2, LayoutDashboard, Network, Package, Shield, Users, Workflow, type LucideIcon } from 'lucide-react';
 import type { Usuario } from '../types';
 
 export interface ItemMenu {
@@ -27,6 +27,7 @@ export const GRUPOS_MENU: { titulo: string; itens: ItemMenu[] }[] = [
     titulo: 'Sistemas',
     itens: [
       { id: 'modulos', label: 'Módulos', descricao: 'Selecione um módulo para acessar as ferramentas de gestão', icone: Package },
+      { id: 'organograma', label: 'Organograma', descricao: 'Módulos organizados com ligações, por grupo (o super monta)', icone: Workflow },
     ],
   },
 ];

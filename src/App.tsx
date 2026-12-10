@@ -9,6 +9,7 @@ import { Perfis } from './components/Perfis';
 import { Desenvolvedor } from './components/Desenvolvedor';
 import { Usuarios } from './components/Usuarios';
 import { Modulos } from './components/Modulos';
+import { Organograma } from './components/Organograma';
 import { Configuracoes } from './components/Configuracoes';
 import { AvisoErro } from './components/AvisoErro';
 import { BarraAbas, type AbaModulo } from './components/BarraAbas';
@@ -45,6 +46,8 @@ if (erroModulo !== null) {
 export default function App() {
   const [sessao, setSessao] = useState<Sessao | null>(sessaoInicial);
   const [aviso, setAviso] = useState<string | null>(null);
+  // Nível user (sem o menu lateral): Organograma no lugar dos Módulos
+  const [organogramaUser, setOrganogramaUser] = useState(false);
   const [activeTab, setActiveTab] = useState(() => (sessaoInicial ? telaInicial(sessaoInicial.usuario) : 'painel'));
   const [menuMobile, setMenuMobile] = useState(false);
   // Grupo escolhido em Grupos > Empresas ou Configurações: telas sem item no menu, sempre de um grupo; navegar pelo menu fecha
@@ -66,11 +69,14 @@ export default function App() {
     setAbaAtiva((atual) => (atual === id ? 'master' : atual));
   };
 
-  /** Módulo já aberto: só ativa a aba; senão busca o link de entrada automática e abre uma aba nova */
-  const abrirModulo = async (m: Modulo) => {
-    if (abas.some((a) => a.id === m.id)) return setAbaAtiva(m.id);
-    const { url } = await linkModulo(m.id);
-    setAbas((l) => (l.some((a) => a.id === m.id) ? l : [...l, { id: m.id, titulo: m.descricao, sigla: m.sigla, url }]));
+  /**
+   * Módulo já aberto: só ativa a aba; senão busca o link de entrada automática e abre uma aba nova. Com ir (tela do
+   * menu do módulo, card do organograma), a aba abre ou recarrega direto nessa tela.
+   */
+  const abrirModulo = async (m: Modulo, ir?: string) => {
+    if (!ir && abas.some((a) => a.id === m.id)) return setAbaAtiva(m.id);
+    const { url } = await linkModulo(m.id, ir);
+    setAbas((l) => (l.some((a) => a.id === m.id) ? l.map((a) => (a.id === m.id ? { ...a, url } : a)) : [...l, { id: m.id, titulo: m.descricao, sigla: m.sigla, url }]));
     setAbaAtiva(m.id);
   };
 
@@ -174,7 +180,11 @@ export default function App() {
     usuario.role === 'user' ? (
       // Nível user: só os módulos, sem o menu lateral
       <div className="h-full flex flex-col">
-        <Modulos nome={usuario.nome} onSair={() => sair()} onAbrir={abrirModulo} />
+        {organogramaUser ? (
+          <Organograma usuario={usuario} nome={usuario.nome} onSair={() => sair()} onAbrir={abrirModulo} onModulos={() => setOrganogramaUser(false)} />
+        ) : (
+          <Modulos nome={usuario.nome} onSair={() => sair()} onAbrir={abrirModulo} onOrganograma={() => setOrganogramaUser(true)} />
+        )}
       </div>
     ) : (
       <div className="h-full flex">
@@ -201,6 +211,7 @@ export default function App() {
             {tela === 'perfis' && <Perfis />}
             {tela === 'desenvolvedor' && <Desenvolvedor />}
             {tela === 'modulos' && <Modulos onAbrir={abrirModulo} />}
+            {tela === 'organograma' && <Organograma usuario={usuario} onAbrir={abrirModulo} />}
           </AbrirMenuMobile.Provider>
         </div>
       </div>

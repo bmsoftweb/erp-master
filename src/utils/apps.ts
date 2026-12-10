@@ -1,6 +1,6 @@
 import {
   BarChart3, ClipboardList, Factory, FileChartColumn, FileText, Globe, Handshake, LayoutDashboard, LayoutGrid, Package, Settings, ShoppingBag, ShoppingCart,
-  MonitorCog, Store, Users, type LucideIcon,
+  Landmark, MonitorCog, Store, Users, type LucideIcon,
 } from 'lucide-react';
 
 /** Ícone e cor de cada app BMsoft: o mesmo no logo do app, no card de Módulos e na aba do Master */
@@ -16,6 +16,7 @@ const v = (Icone: LucideIcon, cor: string): VisualApp => ({ Icone, fundo: `bg-${
 
 // Classes por extenso para o Tailwind gerar (ele não enxerga as montadas acima)
 // bg-blue-600 text-blue-600 dark:text-blue-400 bg-emerald-600 text-emerald-600 dark:text-emerald-400
+// bg-green-600 text-green-600 dark:text-green-400
 // bg-amber-600 text-amber-600 dark:text-amber-400 bg-orange-600 text-orange-600 dark:text-orange-400
 // bg-cyan-600 text-cyan-600 dark:text-cyan-400 bg-rose-600 text-rose-600 dark:text-rose-400
 // bg-violet-600 text-violet-600 dark:text-violet-400 bg-sky-600 text-sky-600 dark:text-sky-400
@@ -38,6 +39,7 @@ const POR_SIGLA: [string[], VisualApp][] = [
   [['COM'], v(ShoppingBag, 'cyan')],
   [['CRM'], v(Handshake, 'rose')],
   [['B2B'], v(Store, 'fuchsia')],
+  [['BAN'], v(Landmark, 'green')], // erp-bancos (o logo do Sidebar dele)
   [['CAD'], v(ClipboardList, 'violet')],
   [['USU', 'RH'], v(Users, 'sky')],
   [['CFG', 'SYS'], v(Settings, 'slate')],

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowLeft, ChevronRight, ExternalLink, Loader2, LogOut, Package } from 'lucide-react';
+import { ArrowLeft, ChevronRight, ExternalLink, Loader2, LogOut, Package, Workflow } from 'lucide-react';
 import { Tela, Carregando } from './Tela';
 import { AvisoErro } from './AvisoErro';
 import { meusModulos, minhaLogo } from '../services/api';
@@ -12,7 +12,7 @@ import type { Modulo } from '../types';
  * Lançador de módulos: onAbrir abre o módulo numa aba do Master (ou só ativa a aba, se já estiver aberto).
  * Nível user: é a única tela, sem menu; nome e Sair ficam no topo (onSair).
  */
-export const Modulos: React.FC<{ nome?: string; onSair?: () => void; onAbrir: (m: Modulo) => Promise<void> }> = ({ nome, onSair, onAbrir }) => {
+export const Modulos: React.FC<{ nome?: string; onSair?: () => void; onAbrir: (m: Modulo) => Promise<void>; onOrganograma?: () => void }> = ({ nome, onSair, onAbrir, onOrganograma }) => {
   const [modulos, setModulos] = useState<Modulo[] | null>(null);
   const [pilha, setPilha] = useState<number[]>([0]); // pai_id de cada nível aberto
   const [abrindo, setAbrindo] = useState<number | null>(null);
@@ -65,6 +65,11 @@ export const Modulos: React.FC<{ nome?: string; onSair?: () => void; onAbrir: (m
           {pilha.length > 1 && (
             <button onClick={() => setPilha(pilha.slice(0, -1))} className={BOTAO_SECUNDARIO}>
               <ArrowLeft className="w-4 h-4" /> Voltar
+            </button>
+          )}
+          {onOrganograma && (
+            <button onClick={onOrganograma} title="Organograma" data-dica-desc="Os módulos organizados com ligações" className={BOTAO_SECUNDARIO}>
+              <Workflow className="w-4 h-4" /> Organograma
             </button>
           )}
           {onSair && (

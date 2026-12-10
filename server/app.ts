@@ -189,7 +189,7 @@ async function modulosDoUsuario(res: Response): Promise<Linha[]> {
 }
 
 /** Módulos que já abrem o banco do usuário (server/banco.ts deles). Os outros só conhecem o padrão: não abrem para quem é de outro banco */
-const COM_BANCO_POR_LOGIN = ['VEN', 'EST', 'COM', 'FIN', 'PCP', 'PDVA', 'PDV', 'CRM', 'B2B', 'REL'];
+const COM_BANCO_POR_LOGIN = ['VEN', 'EST', 'COM', 'FIN', 'PCP', 'PDVA', 'PDV', 'CRM', 'B2B', 'REL', 'NFE', 'NFS', 'BAN'];
 
 const FALTA_EMPRESAS_MODULOS = 'Falta criar a tabela dos módulos por empresa: rode o script extras/2026-12-08_empresas_modulos.sql.';
 
@@ -259,6 +259,69 @@ export function createApp() {
   // Módulos (todos os papéis)
   // ==========================================================
   app.get('/api/modulos', rota(async (_req, res) => modulosDoUsuario(res)));
+  // Organograma dos módulos (sys_grupos.config.organograma = { nos: { <modulo_id>: { x, y } }, ligacoes: [[de, para]],
+  // nomes: { <id negativo>: nome }, atalhos: { <id negativo>: { modulo, ir } } }: os ids negativos são cards só de
+  // organização; com atalho, o card abre o módulo direto na tela ir):
+  // um por grupo, só desenho (não muda a hierarquia de sys_modulos). Todos leem o do próprio grupo; o admin grava o do
+  // grupo dele; o super lê e grava o de qualquer grupo (?grupo=).
+  const grupoDoOrganograma = (req: Request, res: Response) => {
+    const eu = usuarioAtual(res);
+    return eu.role === 'super' && req.query.grupo ? id(req.query.grupo, 'Grupo') : Number(eu.grupo_id);
+  };
+  app.get(
+    '/api/organograma',
+    rota(async (req, res) => {
+      const grupoId = grupoDoOrganograma(req, res);
+      const [[g]] = await pool.query<Linha[]>(
+        "SELECT JSON_EXTRACT(IF(JSON_VALID(config), config, '{}'), '$.organograma') AS o FROM sys_grupos WHERE id = ?",
+        [grupoId],
+      );
+      return { grupo_id: grupoId, organograma: g?.o ? (typeof g.o === 'string' ? JSON.parse(g.o) : g.o) : null };
+    }),
+  );
+  app.put(
+    '/api/organograma',
+    rota(async (req, res) => {
+      exigirAdmin(res);
+      const grupoId = grupoDoOrganograma(req, res);
+      const b = req.body || {};
+      const coord = (v: unknown) => {
+        const n = Math.round(Number(v));
+        if (!Number.isFinite(n) || n < 0 || n > 20000) throw new ErroApi(400, 'Posição inválida no organograma.');
+        return n;
+      };
+      const nomes: Record<string, string> = {};
+      for (const [k, v] of Object.entries((b.nomes ?? {}) as Record<string, any>)) {
+        const nome = String(v ?? '').trim().slice(0, 60);
+        if (!/^-\d+$/.test(k) || !nome) throw new ErroApi(400, 'Card inválido no organograma.');
+        nomes[k] = nome;
+      }
+      // Card de tela: abre o módulo direto numa tela do menu dele (ir validado de novo no link e no módulo)
+      const atalhos: Record<string, { modulo: number; ir: string }> = {};
+      for (const [k, v] of Object.entries((b.atalhos ?? {}) as Record<string, any>)) {
+        const ir = String(v?.ir ?? '');
+        if (!nomes[k] || !/^\/[a-z0-9_-]{1,40}$/.test(ir)) throw new ErroApi(400, 'Card de tela inválido no organograma.');
+        atalhos[k] = { modulo: id(v?.modulo, 'Módulo'), ir };
+      }
+      const nos: Record<string, { x: number; y: number }> = {};
+      for (const [k, v] of Object.entries((b.nos ?? {}) as Record<string, any>)) {
+        if (!/^\d+$/.test(k) && !nomes[k]) throw new ErroApi(400, 'Módulo inválido no organograma.');
+        nos[k] = { x: coord(v?.x), y: coord(v?.y) };
+      }
+      if (Object.keys(nos).length > 500) throw new ErroApi(400, 'Módulos demais no organograma.');
+      const lig = Array.isArray(b.ligacoes) ? b.ligacoes : [];
+      if (lig.length > 1000) throw new ErroApi(400, 'Ligações demais no organograma.');
+      const vistas = new Set<string>();
+      const ligacoes = lig
+        .map((l: unknown) => (Array.isArray(l) ? [Number(l[0]), Number(l[1])] : []))
+        .filter(([a, c]: number[]) => a !== c && nos[a] && nos[c] && !vistas.has(`${a}-${c}`) && vistas.add(`${a}-${c}`));
+      const [r] = await pool.query<ResultSetHeader>(
+        "UPDATE sys_grupos SET config = JSON_SET(IF(JSON_VALID(config), config, '{}'), '$.organograma', CAST(? AS JSON)) WHERE id = ?",
+        [JSON.stringify({ nos, ligacoes, nomes, atalhos }), grupoId],
+      );
+      if (!r.affectedRows) throw new ErroApi(404, 'Grupo não encontrado.');
+    }),
+  );
   // Logo do topo da tela de Módulos: a da empresa principal do usuário; sem ela, a do grupo; sem nenhuma, o BMsoft (null)
   app.get(
     '/api/logo',
@@ -290,6 +353,8 @@ export function createApp() {
       if (/^https?:\/\/[^\s]+$/i.test(volta)) params.set('volta', volta);
       // Tema do Master (light/dark): o módulo abre no mesmo modo
       if (req.query.tema === 'light' || req.query.tema === 'dark') params.set('tema', req.query.tema);
+      // Tela do menu do módulo (card de tela do organograma): o módulo valida e abre direto nela
+      if (/^\/[a-z0-9_-]{1,40}$/.test(String(req.query.ir ?? ''))) params.set('ir', String(req.query.ir));
       return { url: `${url}${url.includes('?') ? '&' : '?'}${params}` };
     }),
   );
