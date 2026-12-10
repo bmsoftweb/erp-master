@@ -2,6 +2,16 @@
 
 Mais recente primeiro. PATCH a cada envio ao GitHub; MAJOR/MINOR só quando pedido.
 
+## 0.1.21 — 2026-12-10
+
+- Organograma: linha ligada em linha. Puxar de uma linha (ou soltar a bolinha de um card em cima dela) cria um ponto de junção, de onde sai a ligação nova; clique no ponto remove ele e as linhas dele.
+- Pontos de contato em cima e dos lados do card, além do pé; a ligação guarda o lado de saída e o de chegada.
+- Laço: arrastar no espaço vazio marca os cards do retângulo, que se movem juntos (Esc ou clique no vazio desmarca).
+- Módulos filhos (`pai_id > 0` no `sys_modulos`) com o formato de opção de menu, pendurados e ligados embaixo do pai.
+- Seção "Componentes" na paleta: "Novo card", "Grupo" (retângulo com nome e cor por trás dos cards, para departamentos: redimensiona pelo canto, arrasta com os cards de dentro) e "Texto" (texto solto com tamanho, fonte e cor). A seção "Telas" passou a se chamar "Módulos".
+- Linhas de ligação com 1 px.
+- Card com nome em branco mostra o aviso no diálogo em vez de travar; duplo clique no texto e no nome do grupo edita.
+
 ## 0.1.20 — 2026-12-10
 
 - Organograma (menu Sistemas; no nível user, botão no topo de Módulos): os módulos em cards que o super e o admin arrastam, ligam e gravam, um por grupo, em `sys_grupos.config.organograma`. Só desenho: não muda a tela de Módulos.

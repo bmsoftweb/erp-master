@@ -260,8 +260,11 @@ export function createApp() {
   // ==========================================================
   app.get('/api/modulos', rota(async (_req, res) => modulosDoUsuario(res)));
   // Organograma dos módulos (sys_grupos.config.organograma = { nos: { <modulo_id>: { x, y } }, ligacoes: [[de, para]],
-  // nomes: { <id negativo>: nome }, atalhos: { <id negativo>: { modulo, ir } } }: os ids negativos são cards só de
-  // organização; com atalho, o card abre o módulo direto na tela ir):
+  // nomes: { <id negativo>: nome }, atalhos: { <id negativo>: { modulo, ir } }, pontos: { <id negativo>: { em, t } } }:
+  // os ids negativos são cards só de organização; com atalho, o card abre o módulo direto na tela ir; os pontos são
+  // junções em cima da ligação em (fração t do caminho), de onde saem outras ligações; areas: { <id negativo>: { x, y,
+  // w, h, nome, cor } } são os grupos, retângulos com cor por trás dos cards; textos: { <id negativo>: { x, y, texto,
+  // tamanho, fonte, cor } } são textos soltos):
   // um por grupo, só desenho (não muda a hierarquia de sys_modulos). Todos leem o do próprio grupo; o admin grava o do
   // grupo dele; o super lê e grava o de qualquer grupo (?grupo=).
   const grupoDoOrganograma = (req: Request, res: Response) => {
@@ -309,15 +312,58 @@ export function createApp() {
         nos[k] = { x: coord(v?.x), y: coord(v?.y) };
       }
       if (Object.keys(nos).length > 500) throw new ErroApi(400, 'Módulos demais no organograma.');
+      const pontos: Record<string, { em: [number, number]; t: number }> = {};
+      for (const [k, v] of Object.entries((b.pontos ?? {}) as Record<string, any>)) {
+        const em = Array.isArray(v?.em) ? [Number(v.em[0]), Number(v.em[1])] : [];
+        const t = Number(v?.t);
+        if (!/^-\d+$/.test(k) || nomes[k] || em.length !== 2 || !em.every(Number.isInteger) || !(t >= 0 && t <= 1))
+          throw new ErroApi(400, 'Ponto de ligação inválido no organograma.');
+        pontos[k] = { em: em as [number, number], t };
+      }
+      if (Object.keys(pontos).length > 500) throw new ErroApi(400, 'Pontos de ligação demais no organograma.');
+      // Grupos: retângulo com nome e cor por trás dos cards (departamentos, por exemplo)
+      const CORES_AREA = ['azul', 'verde', 'ambar', 'rosa', 'violeta', 'ciano', 'laranja', 'cinza'];
+      const areas: Record<string, { x: number; y: number; w: number; h: number; nome: string; cor: string }> = {};
+      for (const [k, v] of Object.entries((b.areas ?? {}) as Record<string, any>)) {
+        const w = Math.round(Number(v?.w)),
+          h = Math.round(Number(v?.h));
+        if (!/^-\d+$/.test(k) || nomes[k] || pontos[k] || !CORES_AREA.includes(v?.cor) || !(w >= 40 && w <= 20000) || !(h >= 40 && h <= 20000))
+          throw new ErroApi(400, 'Grupo inválido no organograma.');
+        areas[k] = { x: coord(v?.x), y: coord(v?.y), w, h, nome: String(v?.nome ?? '').trim().slice(0, 60), cor: v.cor };
+      }
+      if (Object.keys(areas).length > 200) throw new ErroApi(400, 'Grupos demais no organograma.');
+      // Textos soltos: tamanho da fonte (8 a 96 px), fonte da lista e cor #rrggbb
+      const FONTES_TEXTO = ['padrao', 'serifada', 'mono', 'manuscrita'];
+      const textos: Record<string, { x: number; y: number; texto: string; tamanho: number; fonte: string; cor: string }> = {};
+      for (const [k, v] of Object.entries((b.textos ?? {}) as Record<string, any>)) {
+        const texto = String(v?.texto ?? '').trim().slice(0, 500);
+        const tamanho = Math.round(Number(v?.tamanho));
+        if (
+          !/^-\d+$/.test(k) || nomes[k] || pontos[k] || areas[k] || !texto || !(tamanho >= 8 && tamanho <= 96) ||
+          !FONTES_TEXTO.includes(v?.fonte) || !/^#[0-9a-fA-F]{6}$/.test(String(v?.cor))
+        )
+          throw new ErroApi(400, 'Texto inválido no organograma.');
+        textos[k] = { x: coord(v?.x), y: coord(v?.y), texto, tamanho, fonte: v.fonte, cor: v.cor };
+      }
+      if (Object.keys(textos).length > 200) throw new ErroApi(400, 'Textos demais no organograma.');
       const lig = Array.isArray(b.ligacoes) ? b.ligacoes : [];
       if (lig.length > 1000) throw new ErroApi(400, 'Ligações demais no organograma.');
       const vistas = new Set<string>();
       const ligacoes = lig
-        .map((l: unknown) => (Array.isArray(l) ? [Number(l[0]), Number(l[1])] : []))
-        .filter(([a, c]: number[]) => a !== c && nos[a] && nos[c] && !vistas.has(`${a}-${c}`) && vistas.add(`${a}-${c}`));
+        // [de, para] ou [de, para, lado de saída, lado de chegada] (t, b, l, r: ligação puxada de um lado do card)
+        .map((l: unknown) => {
+          if (!Array.isArray(l)) return [];
+          const lado = (v: unknown) => /^[tblr]$/.test(String(v));
+          return [Number(l[0]), Number(l[1]), ...(lado(l[2]) ? (lado(l[3]) ? [l[2], l[3]] : [l[2]]) : [])];
+        })
+        .filter(
+          ([a, c]: any[]) => a !== c && (nos[a] || pontos[a]) && (nos[c] || pontos[c]) && !vistas.has(`${a}-${c}`) && vistas.add(`${a}-${c}`),
+        );
+      // Ponto sem a ligação em que fica sai (a tela já tira em cascata; isto só barra o que vier torto)
+      for (const k of Object.keys(pontos)) if (!vistas.has(pontos[k].em.join('-'))) delete pontos[k];
       const [r] = await pool.query<ResultSetHeader>(
         "UPDATE sys_grupos SET config = JSON_SET(IF(JSON_VALID(config), config, '{}'), '$.organograma', CAST(? AS JSON)) WHERE id = ?",
-        [JSON.stringify({ nos, ligacoes, nomes, atalhos }), grupoId],
+        [JSON.stringify({ nos, ligacoes: ligacoes.filter(([a, c]: any[]) => (nos[a] || pontos[a]) && (nos[c] || pontos[c])), nomes, atalhos, pontos, areas, textos }), grupoId],
       );
       if (!r.affectedRows) throw new ErroApi(404, 'Grupo não encontrado.');
     }),

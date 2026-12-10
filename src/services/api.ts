@@ -47,14 +47,26 @@ export const salvarCadastro = (cadastro: Cadastro, id: number | null, dados: obj
 /** Logo gravada do grupo/empresa (data URL) e a do topo da tela de Módulos (empresa principal; sem ela, a do grupo) */
 export const lerLogo = (cadastro: 'grupos' | 'empresas', id: number) => get<{ imagem: string | null }>(`/api/${cadastro}/${id}/logo`);
 /** Organograma dos módulos de um grupo (só desenho): posição de cada módulo e as ligações entre eles */
+/** Lado do card de onde sai ou onde chega uma ligação do organograma: em cima, embaixo, esquerda, direita */
+export type Lado = 't' | 'b' | 'l' | 'r';
 export interface DadosOrganograma {
   nos: Record<string, { x: number; y: number }>;
-  ligacoes: [number, number][];
+  /** [de, para] ou, puxada de um lado do card, [de, para, lado de saída, lado de chegada] */
+  ligacoes: [number, number, Lado?, Lado?][];
   /** Cards só de organização (id negativo): o nome de cada um */
   nomes?: Record<string, string>;
   /** Cards de tela: abrem o módulo direto numa tela do menu dele */
   atalhos?: Record<string, { modulo: number; ir: string }>;
+  /** Pontos de junção (id negativo): em cima da ligação em (fração t do caminho dela), de onde saem outras ligações */
+  pontos?: Record<string, { em: [number, number]; t: number }>;
+  /** Grupos (id negativo): retângulo com nome e cor por trás dos cards (departamentos, por exemplo) */
+  areas?: Record<string, { x: number; y: number; w: number; h: number; nome: string; cor: CorArea }>;
+  /** Textos soltos (id negativo): tamanho da fonte em px, fonte (FONTES_TEXTO do Organograma.tsx) e cor (#rrggbb) */
+  textos?: Record<string, { x: number; y: number; texto: string; tamanho: number; fonte: FonteTexto; cor: string }>;
 }
+export type FonteTexto = 'padrao' | 'serifada' | 'mono' | 'manuscrita';
+/** Cores dos grupos do organograma (a lista e as classes ficam no Organograma.tsx; o servidor confere a lista) */
+export type CorArea = 'azul' | 'verde' | 'ambar' | 'rosa' | 'violeta' | 'ciano' | 'laranja' | 'cinza';
 /** grupo: só o super escolhe; os outros recebem o do próprio grupo */
 export const lerOrganograma = (grupo?: number) => get<{ grupo_id: number; organograma: DadosOrganograma | null }>(`/api/organograma${grupo !== undefined ? `?grupo=${grupo}` : ''}`);
 export const gravarOrganograma = (grupo: number, dados: DadosOrganograma) => chamar<void>('PUT', `/api/organograma?grupo=${grupo}`, dados);

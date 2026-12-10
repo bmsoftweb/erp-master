@@ -24,9 +24,24 @@ bm-estoque (ERP BMsoft): só tabelas `sys_*`.
   admin arrastam, ligam (bolinha no pé do card) e gravam, um por grupo (o admin, o dele; o super escolhe o grupo), em
   `sys_grupos.config.organograma` (`{ nos: { <modulo_id>: {x, y} }, ligacoes: [[de, para]], nomes: { <id negativo>: nome } }`). Só desenho: não muda
   `pai_id` nem a tela de Módulos. O usuário comum só vê o do próprio grupo e clica para abrir o módulo. Card sem posição
-  fica no lugar dele na fileira do alto; gravar fixa a posição de todos. "Novo card" cria um card só de organização
-  (id negativo, nome em `nomes`): liga e arrasta como os outros, não abre nada, duplo clique renomeia, X remove.
-  Paleta "Telas" à direita (quem monta): as opções do menu de cada módulo (`src/utils/telasModulos.ts`: caminho, nome
+  fica no lugar dele na fileira do alto; gravar fixa a posição de todos. Módulo filho (`pai_id > 0` no `sys_modulos`)
+  tem o formato de opção de menu (card pequeno, como o de tela); sem lugar no desenho, já entra pendurado embaixo do pai
+  e ligado nele (vale ao gravar). Pontos de contato (bolinhas) no pé, em cima e dos lados do card: a do pé faz o
+  caminho padrão; as outras gravam a ligação como `[de, para, lado de saída, lado de chegada]` (t, b, l, r; a chegada é o
+  lado do outro card mais perto de onde soltou). Arrastar no espaço vazio marca os cards do retângulo (laço; Esc ou
+  clique no vazio desmarca); arrastar um marcado move todos juntos. Linha ligada em linha: puxar da linha (ou
+  soltar a bolinha de um card em cima dela) cria um ponto de junção (`pontos: { <id negativo>: { em: [de, para], t } }`,
+  t = fração do caminho; acompanha a linha), de onde sai a ligação nova; clique no ponto remove ele e as linhas dele;
+  clique na linha remove a ligação (em cascata, com os pontos e as linhas puxadas dela).
+  Painel à direita (quem monta): seção "Componentes" (por ora só "Novo card": arrasta até o desenho ou clica; card só
+  de organização, id negativo, nome em `nomes`, liga e arrasta como os outros, não abre nada, duplo clique renomeia, X
+  remove; "Grupo": retângulo com nome e cor por trás dos cards, para departamentos, em
+  `areas: { <id negativo>: { x, y, w, h, nome, cor } }` (cores em `CORES_AREA`, conferidas no servidor): a faixa do nome
+  arrasta o grupo com os cards que estão inteiros dentro, o canto muda o tamanho, duplo clique edita, X remove sem tirar os
+  cards; o miolo deixa passar o clique (laço e cards); "Texto": texto solto (várias linhas) em
+  `textos: { <id negativo>: { x, y, texto, tamanho, fonte, cor } }` (8 a 96 px, fontes em `FONTES_TEXTO`, cor `#rrggbb`),
+  arrasta, duplo clique edita, X remove; componente novo entra na lista dela no `Organograma.tsx`) e seção
+  "Módulos": as opções do menu de cada módulo (`src/utils/telasModulos.ts`: caminho, nome
   e o mesmo ícone do menu do módulo; tela nova lá, acrescente aqui) para arrastar até o desenho (solta em cima de um
   card, fica pendurada embaixo dele e já ligada); o card de tela grava
   `atalhos: { <id negativo>: { modulo, ir } }` e abre o módulo direto na tela: o link leva `ir=/<tela>` e a entrada
