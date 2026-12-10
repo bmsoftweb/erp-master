@@ -2,6 +2,12 @@
 
 Mais recente primeiro. PATCH a cada envio ao GitHub; MAJOR/MINOR só quando pedido.
 
+## 0.1.23 — 2026-12-10
+
+- Organograma: componente "Seta" (linha com ponta, espessura e cor) e componente "Círculo" (sempre redondo, contorno, cor e preenchimento; só o contorno pega o clique).
+- Contorno da linha, da seta e do círculo pode ser 0 (sem borda).
+- Paleta: seção "Módulos" no alto e "Componentes" embaixo.
+
 ## 0.1.22 — 2026-12-10
 
 - Organograma: botão "Criar Padrão" monta o desenho com todos os módulos em 6 colunas (cada uma empilha os seus), com os módulos filhos e as telas do menu pendurados e ligados (vale ao gravar).

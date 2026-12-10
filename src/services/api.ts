@@ -63,8 +63,10 @@ export interface DadosOrganograma {
   areas?: Record<string, { x: number; y: number; w: number; h: number; nome: string; cor: CorArea }>;
   /** Textos soltos (id negativo): tamanho da fonte em px, fonte (FONTES_TEXTO do Organograma.tsx) e cor (#rrggbb) */
   textos?: Record<string, { x: number; y: number; texto: string; tamanho: number; fonte: FonteTexto; cor: string }>;
-  /** Linhas soltas (id negativo): de (x1, y1) a (x2, y2), espessura em px (1 a 20) e cor (#rrggbb) */
-  linhas?: Record<string, { x1: number; y1: number; x2: number; y2: number; espessura: number; cor: string }>;
+  /** Linhas soltas (id negativo; seta: com ponta em (x2, y2)): de (x1, y1) a (x2, y2), espessura em px (0 a 20) e cor (#rrggbb) */
+  linhas?: Record<string, { x1: number; y1: number; x2: number; y2: number; espessura: number; cor: string; seta?: boolean }>;
+  /** Círculos (id negativo): caixa (x, y, w, h) da elipse, contorno de 0 (sem borda) a 20 px, cor (#rrggbb) e preenchido (fundo na cor, bem fraco) */
+  circulos?: Record<string, { x: number; y: number; w: number; h: number; espessura: number; cor: string; preenchido?: boolean }>;
 }
 export type FonteTexto = 'padrao' | 'serifada' | 'mono' | 'manuscrita';
 /** Cores dos grupos do organograma (a lista e as classes ficam no Organograma.tsx; o servidor confere a lista) */

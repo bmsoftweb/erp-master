@@ -35,7 +35,7 @@ bm-estoque (ERP BMsoft): só tabelas `sys_*`.
   clique na linha remove a ligação (em cascata, com os pontos e as linhas puxadas dela).
   "Criar Padrão" (quem monta) troca o desenho da tela pelos módulos principais em 6 colunas (cada uma empilha os seus, sem fileira), com os filhos
   e todas as telas do `TELAS_MODULOS` pendurados e ligados (vale ao gravar).
-  Painel à direita (quem monta): seção "Componentes" (por ora só "Novo card": arrasta até o desenho ou clica; card só
+  Painel à direita (quem monta): seção "Módulos" no alto e "Componentes" embaixo; "Componentes" (por ora só "Novo card": arrasta até o desenho ou clica; card só
   de organização, id negativo, nome em `nomes`, liga e arrasta como os outros, não abre nada, duplo clique renomeia, X
   remove; "Grupo": retângulo com nome e cor por trás dos cards, para departamentos, em
   `areas: { <id negativo>: { x, y, w, h, nome, cor } }` (cores em `CORES_AREA`, conferidas no servidor): a faixa do nome
@@ -43,8 +43,10 @@ bm-estoque (ERP BMsoft): só tabelas `sys_*`.
   cards; o miolo deixa passar o clique (laço e cards); "Texto": texto solto (várias linhas) em
   `textos: { <id negativo>: { x, y, texto, tamanho, fonte, cor } }` (8 a 96 px, fontes em `FONTES_TEXTO`, cor `#rrggbb`),
   arrasta, duplo clique edita, X remove; "Linha": linha solta em
-  `linhas: { <id negativo>: { x1, y1, x2, y2, espessura, cor } }` (1 a 20 px, cor `#rrggbb`): arrastar move, clicada mostra
-  as pontas (arrastar muda o traçado) e o X, duplo clique muda espessura e cor; componente novo entra na lista dela no `Organograma.tsx`) e seção
+  `linhas: { <id negativo>: { x1, y1, x2, y2, espessura, cor } }` (0 a 20 px, cor `#rrggbb`): arrastar move, clicada mostra
+  as pontas (arrastar muda o traçado) e o X, duplo clique muda espessura e cor; "Seta": a mesma linha com `seta: true` (ponta em x2, y2); "Círculo" (sempre redondo, w = h) em
+  `circulos: { <id negativo>: { x, y, w, h, espessura, cor, preenchido } }`: só o contorno pega o clique (arrasta),
+  marcado mostra o canto (tamanho) e o X, duplo clique muda contorno, cor e preenchimento; componente novo entra na lista dela no `Organograma.tsx`) e seção
   "Módulos": as opções do menu de cada módulo (`src/utils/telasModulos.ts`: caminho, nome
   e o mesmo ícone do menu do módulo; tela nova lá, acrescente aqui) para arrastar até o desenho (solta em cima de um
   card, fica pendurada embaixo dele e já ligada); o card de tela grava

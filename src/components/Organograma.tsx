@@ -1,8 +1,25 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, ChevronRight, LayoutGrid, LayoutTemplate, Loader2, Minus, LogOut, RotateCcw, Save, SquareDashed, Tag, Type, X } from 'lucide-react';
+import {
+  ChevronDown,
+  ChevronRight,
+  LayoutGrid,
+  LayoutTemplate,
+  Loader2,
+  Minus,
+  Circle,
+  MoveRight,
+  LogOut,
+  RotateCcw,
+  Save,
+  SquareDashed,
+  Tag,
+  Type,
+  X,
+} from 'lucide-react';
 import { Tela, Carregando } from './Tela';
 import { AvisoErro, Toast } from './AvisoErro';
 import { ConfirmDialog } from './ConfirmDialog';
+import { Toggle } from './Toggle';
 import { INPUT_CLASS } from './FormCrm';
 import { gravarOrganograma, lerOrganograma, listar, meusModulos, type CorArea, type DadosOrganograma, type FonteTexto, type Lado } from '../services/api';
 import { BOTAO_SECUNDARIO } from '../utils/formStyles';
@@ -330,6 +347,7 @@ export const Organograma: React.FC<{
     ...Object.values(org.areas ?? {}),
     ...Object.values(org.textos ?? {}).map((t) => ({ ...t, w: 200, h: t.tamanho })),
     ...Object.values(org.linhas ?? {}).map((l) => ({ x: Math.max(l.x1, l.x2), y: Math.max(l.y1, l.y2), w: 0, h: 0 })),
+    ...Object.values(org.circulos ?? {}),
   ];
   const largura = Math.max(1200, ...caixas.map((p) => p.x + p.w + 200));
   const altura = Math.max(700, ...caixas.map((p) => p.y + p.h + 200));
@@ -401,9 +419,31 @@ export const Organograma: React.FC<{
     arrastoLinha.current = { id, modo, x0: q.x, y0: q.y, l: org.linhas![id] };
     setLinhaAtiva(id);
   };
-  const linhaNova = (lugar = { x: 40, y: 40 }) => {
+  // Círculo: arrastar o contorno move; marcado, o canto muda o tamanho (elipse) e o X remove; duplo clique muda
+  // contorno, cor e preenchimento. Só o contorno pega o clique: dentro dele, os cards e o laço continuam funcionando
+  type Circulo = NonNullable<DadosOrganograma['circulos']>[string];
+  const [circuloAtivo, setCirculoAtivo] = useState<number | null>(null);
+  const [editandoCirculo, setEditandoCirculo] = useState<{ id: number; espessura: number; cor: string; preenchido: boolean } | null>(null);
+  const [tirandoCirculo, setTirandoCirculo] = useState<number | null>(null);
+  const arrastoCirculo = useRef<{ id: number; modo: 'mover' | 'tamanho'; x0: number; y0: number; c: Circulo } | null>(null);
+  const pegarCirculo = (e: React.PointerEvent, id: number, modo: 'mover' | 'tamanho') => {
+    if (!editor || e.button !== 0) return;
+    e.stopPropagation();
+    (e.currentTarget as Element).setPointerCapture(e.pointerId); // no próprio elemento: o duplo clique continua chegando nele
+    const q = pontoNaArea(e);
+    arrastoCirculo.current = { id, modo, x0: q.x, y0: q.y, c: org.circulos![id] };
+    setCirculoAtivo(id);
+  };
+  const circuloNovo = (lugar = { x: 40, y: 40 }) => {
     const id = novoId(org);
-    setOrg((o) => ({ ...o, linhas: { ...o.linhas, [id]: { x1: lugar.x, y1: lugar.y, x2: lugar.x + 200, y2: lugar.y, espessura: 2, cor: '#78716c' } } }));
+    setOrg((o) => ({ ...o, circulos: { ...o.circulos, [id]: { ...lugar, w: 160, h: 160, espessura: 2, cor: '#78716c' } } }));
+    setCirculoAtivo(id);
+    setAlterado(true);
+  };
+  const linhaNova = (lugar = { x: 40, y: 40 }, seta = false) => {
+    const id = novoId(org);
+    const nova = { x1: lugar.x, y1: lugar.y, x2: lugar.x + 200, y2: lugar.y, espessura: 2, cor: '#78716c', ...(seta && { seta }) };
+    setOrg((o) => ({ ...o, linhas: { ...o.linhas, [id]: nova } }));
     setLinhaAtiva(id);
     setAlterado(true);
   };
@@ -431,7 +471,7 @@ export const Organograma: React.FC<{
   const mover = (inicio: Record<number, { x: number; y: number }>, dx: number, dy: number) => {
     // O encaixe vale para o primeiro card (o arrastado); os outros andam o mesmo tanto e mantêm a distância entre eles
     const r = Object.values(inicio)[0];
-    if (r) (dx = encaixar(r.x + dx) - r.x), (dy = encaixar(r.y + dy) - r.y);
+    if (r) ((dx = encaixar(r.x + dx) - r.x), (dy = encaixar(r.y + dy) - r.y));
     setOrg((o) => ({
       ...o,
       nos: { ...o.nos, ...Object.fromEntries(Object.entries(inicio).map(([k, v]) => [k, { x: Math.max(0, v.x + dx), y: Math.max(0, v.y + dy) }])) },
@@ -453,6 +493,7 @@ export const Organograma: React.FC<{
         ...Object.keys(o.areas ?? {}),
         ...Object.keys(o.textos ?? {}),
         ...Object.keys(o.linhas ?? {}),
+        ...Object.keys(o.circulos ?? {}),
       ].map(Number),
     ) - 1;
   /** Caminho da ligação a→b (com os lados, quando foi puxada de um lado do card) */
@@ -484,10 +525,16 @@ export const Organograma: React.FC<{
   // Tela arrastada da paleta: vira card de tela onde foi solta; solta em cima de um card, já fica pendurada e ligada nele
   const soltarTela = (e: React.DragEvent) => {
     // Componente (seção Componentes da paleta): card de organização no lugar em que foi solto
-    if (e.dataTransfer.getData('application/x-bm-componente') === 'linha') {
+    const comp = e.dataTransfer.getData('application/x-bm-componente');
+    if (comp === 'circulo') {
       e.preventDefault();
       const r = area.current!.getBoundingClientRect();
-      return linhaNova({ x: encaixar(e.clientX - r.left - 100), y: encaixar(e.clientY - r.top) });
+      return circuloNovo({ x: encaixar(e.clientX - r.left - 80), y: encaixar(e.clientY - r.top - 80) });
+    }
+    if (comp === 'linha' || comp === 'seta') {
+      e.preventDefault();
+      const r = area.current!.getBoundingClientRect();
+      return linhaNova({ x: encaixar(e.clientX - r.left - 100), y: encaixar(e.clientY - r.top) }, comp === 'seta');
     }
     if (e.dataTransfer.getData('application/x-bm-componente') === 'texto') {
       e.preventDefault();
@@ -668,6 +715,7 @@ export const Organograma: React.FC<{
         areas: org.areas ?? {},
         textos: org.textos ?? {},
         linhas: org.linhas ?? {},
+        circulos: org.circulos ?? {},
       });
       setOrg((o) => ({ ...o, nos }));
       setAlterado(false);
@@ -827,6 +875,21 @@ export const Organograma: React.FC<{
                   return setPuxando({ de: id, ...p, novo: true });
                 }
                 if (laco) return setLaco({ ...laco, ...p });
+                const ci = arrastoCirculo.current;
+                if (ci) {
+                  const dx = p.x - ci.x0,
+                    dy = p.y - ci.y0;
+                  const nova =
+                    ci.modo === 'mover'
+                      ? { x: encaixar(ci.c.x + dx), y: encaixar(ci.c.y + dy) }
+                      : (() => {
+                          // Sempre círculo perfeito: o tamanho segue a média do quanto andou na horizontal e na vertical
+                          const d = Math.max(20, encaixar(ci.c.w + (dx + dy) / 2));
+                          return { w: d, h: d };
+                        })();
+                  setOrg((o) => ({ ...o, circulos: { ...o.circulos, [ci.id]: { ...o.circulos![ci.id], ...nova } } }));
+                  return setAlterado(true);
+                }
                 const ln = arrastoLinha.current;
                 if (ln) {
                   const dx = p.x - ln.x0,
@@ -872,12 +935,14 @@ export const Organograma: React.FC<{
                 e.currentTarget.setPointerCapture(e.pointerId);
                 const p = pontoNaArea(e);
                 setLinhaAtiva(null);
+                setCirculoAtivo(null);
                 setLaco({ x0: p.x, y0: p.y, ...p });
               }}
               onPointerUp={(e) => {
                 arrastoArea.current = null;
                 arrastoTexto.current = null;
                 arrastoLinha.current = null;
+                arrastoCirculo.current = null;
                 const l = linha.current;
                 linha.current = null;
                 if (l) setRemovendo([l.a, l.b]);
@@ -940,32 +1005,124 @@ export const Organograma: React.FC<{
                 );
               })}
 
+              {/* Círculos: só o contorno (faixa larga e invisível) pega o clique; marcado, mostra o canto e o X */}
+              <svg className="absolute inset-0 pointer-events-none" width={largura} height={altura}>
+                {Object.entries(org.circulos ?? {}).map(([k, c]) => {
+                  const [cx, cy, rx, ry] = [c.x + c.w / 2, c.y + c.h / 2, c.w / 2, c.h / 2];
+                  return (
+                    <g key={k}>
+                      {circuloAtivo === +k && (
+                        <ellipse cx={cx} cy={cy} rx={rx} ry={ry} fill="none" stroke="#3b82f6" strokeOpacity={0.35} strokeWidth={c.espessura + 6} />
+                      )}
+                      <ellipse
+                        cx={cx}
+                        cy={cy}
+                        rx={rx}
+                        ry={ry}
+                        fill={c.preenchido ? c.cor : 'none'}
+                        fillOpacity={0.12}
+                        stroke={c.cor}
+                        strokeWidth={c.espessura}
+                      />
+                      {editor && (
+                        <ellipse
+                          cx={cx}
+                          cy={cy}
+                          rx={rx}
+                          ry={ry}
+                          fill="none"
+                          stroke="transparent"
+                          strokeWidth={Math.max(12, c.espessura + 8)}
+                          className="cursor-grab active:cursor-grabbing"
+                          style={{ pointerEvents: 'stroke', touchAction: 'none' }}
+                          onPointerDown={(e) => pegarCirculo(e, +k, 'mover')}
+                          onDoubleClick={() => setEditandoCirculo({ id: +k, espessura: c.espessura, cor: c.cor, preenchido: !!c.preenchido })}
+                        >
+                          <title>Círculo: arraste o contorno para mover; duplo clique muda o contorno, a cor e o preenchimento</title>
+                        </ellipse>
+                      )}
+                    </g>
+                  );
+                })}
+              </svg>
+              {editor &&
+                circuloAtivo !== null &&
+                org.circulos?.[circuloAtivo] &&
+                (() => {
+                  const c = org.circulos[circuloAtivo];
+                  return (
+                    <>
+                      <span
+                        onPointerDown={(e) => pegarCirculo(e, circuloAtivo, 'tamanho')}
+                        title="Mudar o tamanho"
+                        className="absolute w-3 h-3 -ml-1.5 -mt-1.5 rounded-sm bg-white dark:bg-stone-900 border-2 border-blue-500 cursor-nwse-resize z-10"
+                        style={{ left: c.x + c.w, top: c.y + c.h, touchAction: 'none' }}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setTirandoCirculo(circuloAtivo)}
+                        title="Remover círculo"
+                        className="absolute w-4 h-4 -ml-2 -mt-2 rounded-full bg-white dark:bg-stone-900 border border-stone-300 dark:border-stone-700 text-stone-400 hover:text-rose-600 flex items-center justify-center cursor-pointer z-10"
+                        style={{ left: c.x + c.w, top: c.y }}
+                      >
+                        <X className="w-2.5 h-2.5" />
+                      </button>
+                    </>
+                  );
+                })()}
+
               {/* Linhas soltas: a faixa larga e invisível pega o clique; marcada, mostra as pontas e o X */}
               <svg className="absolute inset-0 pointer-events-none" width={largura} height={altura}>
-                {Object.entries(org.linhas ?? {}).map(([k, l]) => (
-                  <g key={k}>
-                    {linhaAtiva === +k && (
-                      <line x1={l.x1} y1={l.y1} x2={l.x2} y2={l.y2} stroke="#3b82f6" strokeOpacity={0.35} strokeWidth={l.espessura + 6} strokeLinecap="round" />
-                    )}
-                    <line x1={l.x1} y1={l.y1} x2={l.x2} y2={l.y2} stroke={l.cor} strokeWidth={l.espessura} strokeLinecap="round" />
-                    {editor && (
+                {Object.entries(org.linhas ?? {}).map(([k, l]) => {
+                  const s = 8 + l.espessura * 3; // comprimento da ponta da seta
+                  const len = Math.hypot(l.x2 - l.x1, l.y2 - l.y1) || 1;
+                  const [ux, uy] = [(l.x2 - l.x1) / len, (l.y2 - l.y1) / len];
+                  const [bx, by] = [l.x2 - ux * s, l.y2 - uy * s];
+                  return (
+                    <g key={k}>
+                      {linhaAtiva === +k && (
+                        <line
+                          x1={l.x1}
+                          y1={l.y1}
+                          x2={l.x2}
+                          y2={l.y2}
+                          stroke="#3b82f6"
+                          strokeOpacity={0.35}
+                          strokeWidth={l.espessura + 6}
+                          strokeLinecap="round"
+                        />
+                      )}
                       <line
                         x1={l.x1}
                         y1={l.y1}
-                        x2={l.x2}
-                        y2={l.y2}
-                        stroke="transparent"
-                        strokeWidth={Math.max(12, l.espessura + 8)}
-                        className="cursor-grab active:cursor-grabbing"
-                        style={{ pointerEvents: 'stroke', touchAction: 'none' }}
-                        onPointerDown={(e) => pegarLinha(e, +k, 'mover')}
-                        onDoubleClick={() => setEditandoLinha({ id: +k, espessura: l.espessura, cor: l.cor })}
-                      >
-                        <title>Linha: arraste para mover; duplo clique muda a espessura e a cor</title>
-                      </line>
-                    )}
-                  </g>
-                ))}
+                        x2={l.seta ? l.x2 - ux * s * 0.8 : l.x2}
+                        y2={l.seta ? l.y2 - uy * s * 0.8 : l.y2}
+                        stroke={l.cor}
+                        strokeWidth={l.espessura}
+                        strokeLinecap="round"
+                      />
+                      {l.seta && (
+                        <polygon points={`${l.x2},${l.y2} ${bx - (uy * s) / 2},${by + (ux * s) / 2} ${bx + (uy * s) / 2},${by - (ux * s) / 2}`} fill={l.cor} />
+                      )}
+                      {editor && (
+                        <line
+                          x1={l.x1}
+                          y1={l.y1}
+                          x2={l.x2}
+                          y2={l.y2}
+                          stroke="transparent"
+                          strokeWidth={Math.max(12, l.espessura + 8)}
+                          className="cursor-grab active:cursor-grabbing"
+                          style={{ pointerEvents: 'stroke', touchAction: 'none' }}
+                          onPointerDown={(e) => pegarLinha(e, +k, 'mover')}
+                          onDoubleClick={() => setEditandoLinha({ id: +k, espessura: l.espessura, cor: l.cor })}
+                        >
+                          <title>{l.seta ? 'Seta' : 'Linha'}: arraste para mover; duplo clique muda a espessura e a cor</title>
+                        </line>
+                      )}
+                    </g>
+                  );
+                })}
               </svg>
               {editor &&
                 linhaAtiva !== null &&
@@ -1206,43 +1363,6 @@ export const Organograma: React.FC<{
           {editor && (
             <aside className="w-60 shrink-0 border-l border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 overflow-y-auto">
               <div className="px-3 pt-3 pb-2">
-                <div className="text-[10px] font-semibold uppercase tracking-wider text-stone-400">Componentes</div>
-                <div className="text-[11px] text-stone-500 dark:text-stone-400 mt-0.5">Arraste até o desenho (ou clique).</div>
-              </div>
-              {(
-                [
-                  // Componentes para montar o desenho; um novo entra nesta lista
-                  ['card', 'Novo card', 'Card só para organizar o desenho, com nome (não abre nada)', Tag],
-                  ['grupo', 'Grupo', 'Retângulo com nome e cor para juntar cards (departamentos, por exemplo): redimensione pelo canto', SquareDashed],
-                  ['texto', 'Texto', 'Texto solto no desenho, com tamanho da fonte, fonte e cor', Type],
-                  ['linha', 'Linha', 'Linha solta no desenho, com espessura e cor: arraste as pontas para mudar o traçado', Minus],
-                ] as const
-              ).map(([tipo, rotulo, desc, IconeComp]) => (
-                <div
-                  key={tipo}
-                  draggable
-                  onDragStart={(e) => {
-                    e.dataTransfer.setData('application/x-bm-componente', tipo);
-                    e.dataTransfer.effectAllowed = 'copy';
-                  }}
-                  onClick={() =>
-                    tipo === 'grupo'
-                      ? setEditandoArea({ id: null, nome: '', cor: 'azul' })
-                      : tipo === 'texto'
-                        ? textoNovo()
-                        : tipo === 'linha'
-                          ? linhaNova()
-                          : setNomeando({ id: null, nome: '' })
-                  }
-                  title={rotulo}
-                  data-dica-desc={desc}
-                  className="mx-2 my-1 px-2 py-1.5 flex items-center gap-1.5 rounded-lg border border-dashed border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-stone-800/60 text-xs text-stone-700 dark:text-stone-200 cursor-grab active:cursor-grabbing hover:border-blue-300 dark:hover:border-blue-800"
-                >
-                  <IconeComp className="w-3.5 h-3.5 shrink-0 text-stone-500 dark:text-stone-400" />
-                  <span className="truncate">{rotulo}</span>
-                </div>
-              ))}
-              <div className="px-3 pt-3 pb-2 mt-2 border-t border-stone-100 dark:border-stone-800">
                 <div className="text-[10px] font-semibold uppercase tracking-wider text-stone-400">Módulos</div>
                 <div className="text-[11px] text-stone-500 dark:text-stone-400 mt-0.5">Arraste uma tela até o desenho: o card abre o módulo direto nela.</div>
               </div>
@@ -1287,6 +1407,47 @@ export const Organograma: React.FC<{
                     </div>
                   );
                 })}
+              <div className="px-3 pt-3 pb-2 mt-2 border-t border-stone-100 dark:border-stone-800">
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-stone-400">Componentes</div>
+                <div className="text-[11px] text-stone-500 dark:text-stone-400 mt-0.5">Arraste até o desenho (ou clique).</div>
+              </div>
+              {(
+                [
+                  // Componentes para montar o desenho; um novo entra nesta lista
+                  ['card', 'Novo card', 'Card só para organizar o desenho, com nome (não abre nada)', Tag],
+                  ['grupo', 'Grupo', 'Retângulo com nome e cor para juntar cards (departamentos, por exemplo): redimensione pelo canto', SquareDashed],
+                  ['texto', 'Texto', 'Texto solto no desenho, com tamanho da fonte, fonte e cor', Type],
+                  ['linha', 'Linha', 'Linha solta no desenho, com espessura e cor: arraste as pontas para mudar o traçado', Minus],
+                  ['circulo', 'Círculo', 'Círculo com contorno, cor e preenchimento: redimensione pelo canto (sempre redondo)', Circle],
+                  ['seta', 'Seta', 'Seta no desenho, com espessura e cor: arraste as pontas para mudar o traçado (a ponta fica na direita)', MoveRight],
+                ] as const
+              ).map(([tipo, rotulo, desc, IconeComp]) => (
+                <div
+                  key={tipo}
+                  draggable
+                  onDragStart={(e) => {
+                    e.dataTransfer.setData('application/x-bm-componente', tipo);
+                    e.dataTransfer.effectAllowed = 'copy';
+                  }}
+                  onClick={() =>
+                    tipo === 'grupo'
+                      ? setEditandoArea({ id: null, nome: '', cor: 'azul' })
+                      : tipo === 'texto'
+                        ? textoNovo()
+                        : tipo === 'circulo'
+                          ? circuloNovo()
+                          : tipo === 'linha' || tipo === 'seta'
+                            ? linhaNova(undefined, tipo === 'seta')
+                            : setNomeando({ id: null, nome: '' })
+                  }
+                  title={rotulo}
+                  data-dica-desc={desc}
+                  className="mx-2 my-1 px-2 py-1.5 flex items-center gap-1.5 rounded-lg border border-dashed border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-stone-800/60 text-xs text-stone-700 dark:text-stone-200 cursor-grab active:cursor-grabbing hover:border-blue-300 dark:hover:border-blue-800"
+                >
+                  <IconeComp className="w-3.5 h-3.5 shrink-0 text-stone-500 dark:text-stone-400" />
+                  <span className="truncate">{rotulo}</span>
+                </div>
+              ))}
             </aside>
           )}
         </div>
@@ -1425,16 +1586,84 @@ export const Organograma: React.FC<{
           </div>
         </ConfirmDialog>
       )}
+      {editandoCirculo && (
+        <ConfirmDialog
+          titulo="Círculo"
+          mensagem="Contorno, cor e preenchimento. Arraste o contorno para mover e o canto para mudar o tamanho."
+          confirmar="Salvar"
+          tom="normal"
+          onCancelar={() => setEditandoCirculo(null)}
+          onConfirmar={() => {
+            const ed = editandoCirculo;
+            if (!(ed.espessura >= 0 && ed.espessura <= 20)) throw new Error('Contorno entre 0 (sem borda) e 20.');
+            setOrg((o) => ({
+              ...o,
+              circulos: { ...o.circulos, [ed.id]: { ...o.circulos![ed.id], espessura: ed.espessura, cor: ed.cor, preenchido: ed.preenchido || undefined } },
+            }));
+            setAlterado(true);
+            setEditandoCirculo(null);
+          }}
+        >
+          <div className="grid grid-cols-[100px_60px_1fr] gap-3 items-end">
+            <label className="text-[11px] text-stone-500 dark:text-stone-400">
+              Contorno (px)
+              <input
+                autoFocus
+                inputMode="numeric"
+                value={editandoCirculo.espessura}
+                onChange={(e) => setEditandoCirculo({ ...editandoCirculo, espessura: Number(e.target.value.replace(/\D/g, '').slice(0, 2)) })}
+                onFocus={(e) => e.target.select()}
+                data-obrigatorio
+                className={`${INPUT_CLASS} w-full text-right`}
+              />
+            </label>
+            <label className="text-[11px] text-stone-500 dark:text-stone-400">
+              Cor
+              <input
+                type="color"
+                value={editandoCirculo.cor}
+                onChange={(e) => setEditandoCirculo({ ...editandoCirculo, cor: e.target.value })}
+                title="Cor do círculo"
+                className="block w-full h-[34px] rounded-md border border-stone-200 dark:border-stone-700 bg-transparent cursor-pointer"
+              />
+            </label>
+            <div className="text-[11px] text-stone-500 dark:text-stone-400">
+              Preenchido
+              <div className="h-[34px] flex items-center">
+                <Toggle checked={editandoCirculo.preenchido} onChange={(v) => setEditandoCirculo({ ...editandoCirculo, preenchido: v })} />
+              </div>
+            </div>
+          </div>
+        </ConfirmDialog>
+      )}
+      {tirandoCirculo !== null && (
+        <ConfirmDialog
+          titulo="Remover círculo"
+          mensagem="O círculo sai do organograma; os cards de dentro continuam (vale ao gravar)."
+          confirmar="Remover"
+          tom="perigo"
+          onCancelar={() => setTirandoCirculo(null)}
+          onConfirmar={() => {
+            setOrg((o) => {
+              const { [tirandoCirculo]: _c, ...circulos } = o.circulos ?? {};
+              return { ...o, circulos };
+            });
+            setAlterado(true);
+            setCirculoAtivo(null);
+            setTirandoCirculo(null);
+          }}
+        />
+      )}
       {editandoLinha && (
         <ConfirmDialog
-          titulo="Linha"
-          mensagem="Espessura e cor da linha. Arraste a linha para mover e as pontas para mudar o traçado."
+          titulo={org.linhas?.[editandoLinha.id]?.seta ? 'Seta' : 'Linha'}
+          mensagem="Espessura e cor. Arraste para mover e as pontas para mudar o traçado."
           confirmar="Salvar"
           tom="normal"
           onCancelar={() => setEditandoLinha(null)}
           onConfirmar={() => {
             const ed = editandoLinha;
-            if (!(ed.espessura >= 1 && ed.espessura <= 20)) throw new Error('Espessura entre 1 e 20.');
+            if (!(ed.espessura >= 0 && ed.espessura <= 20)) throw new Error('Espessura entre 0 e 20.');
             setOrg((o) => ({ ...o, linhas: { ...o.linhas, [ed.id]: { ...o.linhas![ed.id], espessura: ed.espessura, cor: ed.cor } } }));
             setAlterado(true);
             setEditandoLinha(null);
@@ -1446,7 +1675,7 @@ export const Organograma: React.FC<{
               <input
                 autoFocus
                 inputMode="numeric"
-                value={editandoLinha.espessura || ''}
+                value={editandoLinha.espessura}
                 onChange={(e) => setEditandoLinha({ ...editandoLinha, espessura: Number(e.target.value.replace(/\D/g, '').slice(0, 2)) })}
                 onFocus={(e) => e.target.select()}
                 data-obrigatorio
@@ -1479,8 +1708,8 @@ export const Organograma: React.FC<{
       )}
       {tirandoLinha !== null && (
         <ConfirmDialog
-          titulo="Remover linha"
-          mensagem="A linha sai do organograma (vale ao gravar)."
+          titulo={org.linhas?.[tirandoLinha]?.seta ? 'Remover seta' : 'Remover linha'}
+          mensagem={`${org.linhas?.[tirandoLinha]?.seta ? 'A seta' : 'A linha'} sai do organograma (vale ao gravar).`}
           confirmar="Remover"
           tom="perigo"
           onCancelar={() => setTirandoLinha(null)}

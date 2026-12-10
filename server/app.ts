@@ -346,15 +346,29 @@ export function createApp() {
         textos[k] = { x: coord(v?.x), y: coord(v?.y), texto, tamanho, fonte: v.fonte, cor: v.cor };
       }
       if (Object.keys(textos).length > 200) throw new ErroApi(400, 'Textos demais no organograma.');
-      // Linhas soltas: de (x1, y1) a (x2, y2), espessura de 1 a 20 px e cor #rrggbb
-      const linhas: Record<string, { x1: number; y1: number; x2: number; y2: number; espessura: number; cor: string }> = {};
+      // Linhas soltas: de (x1, y1) a (x2, y2), espessura de 0 a 20 px e cor #rrggbb
+      const linhas: Record<string, { x1: number; y1: number; x2: number; y2: number; espessura: number; cor: string; seta?: boolean }> = {};
       for (const [k, v] of Object.entries((b.linhas ?? {}) as Record<string, any>)) {
         const espessura = Math.round(Number(v?.espessura));
-        if (!/^-\d+$/.test(k) || nomes[k] || pontos[k] || areas[k] || textos[k] || !(espessura >= 1 && espessura <= 20) || !/^#[0-9a-fA-F]{6}$/.test(String(v?.cor)))
+        if (!/^-\d+$/.test(k) || nomes[k] || pontos[k] || areas[k] || textos[k] || !(espessura >= 0 && espessura <= 20) || !/^#[0-9a-fA-F]{6}$/.test(String(v?.cor)))
           throw new ErroApi(400, 'Linha inválida no organograma.');
-        linhas[k] = { x1: coord(v?.x1), y1: coord(v?.y1), x2: coord(v?.x2), y2: coord(v?.y2), espessura, cor: v.cor };
+        linhas[k] = { x1: coord(v?.x1), y1: coord(v?.y1), x2: coord(v?.x2), y2: coord(v?.y2), espessura, cor: v.cor, ...(v?.seta === true && { seta: true }) };
       }
       if (Object.keys(linhas).length > 200) throw new ErroApi(400, 'Linhas demais no organograma.');
+      // Círculos: caixa da elipse, contorno de 0 (sem borda) a 20 px, cor #rrggbb e preenchido
+      const circulos: Record<string, { x: number; y: number; w: number; h: number; espessura: number; cor: string; preenchido?: boolean }> = {};
+      for (const [k, v] of Object.entries((b.circulos ?? {}) as Record<string, any>)) {
+        const espessura = Math.round(Number(v?.espessura));
+        const w = Math.round(Number(v?.w)),
+          h = Math.round(Number(v?.h));
+        if (
+          !/^-\d+$/.test(k) || nomes[k] || pontos[k] || areas[k] || textos[k] || linhas[k] || !(espessura >= 0 && espessura <= 20) ||
+          !/^#[0-9a-fA-F]{6}$/.test(String(v?.cor)) || !(w >= 20 && w <= 20000) || !(h >= 20 && h <= 20000)
+        )
+          throw new ErroApi(400, 'Círculo inválido no organograma.');
+        circulos[k] = { x: coord(v?.x), y: coord(v?.y), w, h, espessura, cor: v.cor, ...(v?.preenchido === true && { preenchido: true }) };
+      }
+      if (Object.keys(circulos).length > 200) throw new ErroApi(400, 'Círculos demais no organograma.');
       const lig = Array.isArray(b.ligacoes) ? b.ligacoes : [];
       if (lig.length > 1000) throw new ErroApi(400, 'Ligações demais no organograma.');
       const vistas = new Set<string>();
@@ -372,7 +386,7 @@ export function createApp() {
       for (const k of Object.keys(pontos)) if (!vistas.has(pontos[k].em.join('-'))) delete pontos[k];
       const [r] = await pool.query<ResultSetHeader>(
         "UPDATE sys_grupos SET config = JSON_SET(IF(JSON_VALID(config), config, '{}'), '$.organograma', CAST(? AS JSON)) WHERE id = ?",
-        [JSON.stringify({ nos, ligacoes: ligacoes.filter(([a, c]: any[]) => (nos[a] || pontos[a]) && (nos[c] || pontos[c])), nomes, atalhos, pontos, areas, textos, linhas }), grupoId],
+        [JSON.stringify({ nos, ligacoes: ligacoes.filter(([a, c]: any[]) => (nos[a] || pontos[a]) && (nos[c] || pontos[c])), nomes, atalhos, pontos, areas, textos, linhas, circulos }), grupoId],
       );
       if (!r.affectedRows) throw new ErroApi(404, 'Grupo não encontrado.');
     }),
