@@ -74,7 +74,8 @@ bm-estoque (ERP BMsoft): só tabelas `sys_*`.
   12 h, guardado no `sessionStorage`. Leva login:senha cifrados (AES-GCM) só porque os módulos recebem
   `user=base64(login:senha)`: o link é montado no servidor (`/api/modulos/:id/link`) e a senha não chega ao navegador.
 - Entrada automática nos módulos: o link leva `user`, `g` (grupo do usuário), `e` (empresa principal), `tema`
-  (`light`/`dark`, o modo do Master: o módulo abre igual) e `volta` (endereço do Master). O módulo entra sem login (no bm-estoque, `sys_modulos.url` = `<estoque>/api/entrar`); em
+  (`light`/`dark`, o modo do Master: o módulo abre igual; vale também para o módulo aberto por outro, `bm:abrir-modulo`, em
+  que o Master acrescenta o `tema` no link, e fora do Master o módulo que abre manda o próprio modo, `comTema` do `lib/api.ts`) e `volta` (endereço do Master). O módulo entra sem login (no bm-estoque, `sys_modulos.url` = `<estoque>/api/entrar`); em
   erro, volta para `<Master>/?erro=<mensagem>`: o Master fecha a aba do módulo e mostra o aviso (sem o Master de
   origem, mostra ali mesmo). O módulo só aceita `volta` do `MASTER_URL` do .env dele.
 - Módulos abrem em abas do próprio Master (`BarraAbas` no topo + `iframe` por módulo, no `App.tsx`): clicar num

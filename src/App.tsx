@@ -14,6 +14,7 @@ import { AvisoErro } from './components/AvisoErro';
 import { BarraAbas, type AbaModulo } from './components/BarraAbas';
 import { linkModulo, meusModulos, revalidarSessao, setAoExpirarSessao, setTokenSessao } from './services/api';
 import { lerSessao, limparSessao, salvarSessao, type Sessao } from './utils/session';
+import { temaAtual } from './utils/theme';
 import { podeAcessar, telaInicial } from './utils/menu';
 import type { Grupo, Modulo, Usuario } from './types';
 
@@ -127,9 +128,12 @@ export default function App() {
         return;
       }
       if (e.data?.tipo !== 'bm:abrir-modulo') return;
-      const url = String(e.data.url ?? '');
       const sigla = String(e.data.sigla ?? '').toUpperCase();
-      if (!/^https?:\/\//.test(url) || !/^[A-Z0-9]{2,10}$/.test(sigla)) return;
+      if (!/^https?:\/\//.test(String(e.data.url ?? '')) || !/^[A-Z0-9]{2,10}$/.test(sigla)) return;
+      // O módulo aberto por outro (erp-nfe, erp-nfs, erp-bancos…) abre no mesmo modo claro/escuro do Master
+      const u = new URL(String(e.data.url));
+      u.searchParams.set('tema', temaAtual());
+      const url = u.toString();
       const m = (await meusModulos().catch(() => [])).find((x) => x.url && (x.sigla || '').toUpperCase().includes(sigla));
       // App sem cadastro em Módulos (erp-nfe, erp-nfs): aba com o título pedido; id negativo fixo pela sigla
       const aba = m

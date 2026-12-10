@@ -2,6 +2,10 @@
 
 Mais recente primeiro. PATCH a cada envio ao GitHub; MAJOR/MINOR só quando pedido.
 
+## 0.1.18 — 2026-12-10
+
+- Modo claro/escuro: o módulo aberto por outro dentro do Master (erp-vendas › NFe, NFS-e e Produtos; erp-financ › Rotinas Bancárias; erp-producao › Estoque) abre no mesmo modo do Master (`tema` acrescentado no link).
+
 ## 0.1.17 — 2026-12-10
 
 - Desenvolvimento: o HMR do Vite passa a usar a mesma porta do app (sem a porta 24680 disputada com os outros projetos).
