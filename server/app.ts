@@ -7,7 +7,7 @@ import mysql, { type ResultSetHeader, type RowDataPacket } from 'mysql2';
 import type { PoolConnection } from 'mysql2/promise';
 import { pool } from './db.js';
 import { BANCO_PADRAO, bancoAtual, bancoDoLogin, comBanco, noBancoPadrao } from './banco.js';
-import { emitirToken, lerToken } from './sessao.js';
+import { abrirLembrete, cifrarLembrete, emitirToken, lerToken } from './sessao.js';
 import { carregarPfx } from './certificado.js';
 import { CATALOGOS, COLUNAS_BLOQUEADAS, FORMATOS, MODOS, aplicarModelo, catalogoDoGrupo, executarLeitura, modeloSql, validarSqlProprio } from './pesquisaCatalogo.js';
 import { cnpjValido, limparCnpj } from '../src/utils/cnpj.js';
@@ -344,11 +344,14 @@ export function createApp() {
     '/api/login',
     rota(async (req) => {
       const login = texto(req.body?.login, 'Usuário', 100, true);
-      const senha = typeof req.body?.senha === 'string' ? req.body.senha : '';
-      return comBanco(await bancoDoLogin(pool, login), () => entrar(login, senha));
+      // lembrete: a senha lembrada no navegador (cifrada por aqui, cifrarLembrete), no lugar da senha digitada
+      const lembrete = typeof req.body?.lembrete === 'string' ? req.body.lembrete : '';
+      const senha = lembrete ? abrirLembrete(login, lembrete) : typeof req.body?.senha === 'string' ? req.body.senha : '';
+      if (senha === null) throw new ErroApi(401, 'A senha lembrada não vale mais: digite a senha.');
+      return comBanco(await bancoDoLogin(pool, login), () => entrar(login, senha, req.body?.manter === true));
     }),
   );
-  const entrar = async (login: string, senha: string) => {
+  const entrar = async (login: string, senha: string, manter: boolean) => {
     const [rows] = await pool.query<Linha[]>(`SELECT ${COLUNAS_SESSAO}, senha_hash, (SELECT ${EDICAO} FROM sys_grupos g WHERE g.id = grupo_id) AS edicao FROM sys_usuarios WHERE ativo = 1 AND LOWER(TRIM(login)) = ? LIMIT 1`, [login.toLowerCase()]);
     const u = rows[0];
     if (!u) throw new ErroApi(401, `O usuário "${login}" não foi localizado ou está inativo.`);
@@ -364,7 +367,7 @@ export function createApp() {
     if (u.edicao === 'lite' && u.nivel !== 'super') throw new ErroApi(403, 'Sua empresa usa o BM-ERP Lite: entre por ele.');
     await pool.query('UPDATE sys_usuarios SET ultimo_acesso = NOW() WHERE id = ?', [u.id]).catch(() => undefined);
 
-    return { token: emitirToken(Number(u.id), bancoAtual(), String(u.login), senha), usuario: usuarioErp(u) };
+    return { token: emitirToken(Number(u.id), bancoAtual(), String(u.login), senha, manter), lembrete: cifrarLembrete(login, senha), usuario: usuarioErp(u) };
   };
 
   // ==========================================================

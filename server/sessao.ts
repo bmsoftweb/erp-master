@@ -13,6 +13,7 @@ const SEGREDO = process.env.SESSION_SECRET || '';
 if (SEGREDO.length < 32) throw new Error('SESSION_SECRET não definido no .env (mínimo de 32 caracteres).');
 
 const VALIDADE_MS = 12 * 60 * 60 * 1000; // 12 horas
+const VALIDADE_MANTER_MS = 30 * 24 * 60 * 60 * 1000; // "Manter conectado" no login: 30 dias
 const CHAVE_CIFRA = crypto.createHash('sha256').update(`bmmaster-credencial:${SEGREDO}`).digest();
 
 const assinar = (dados: string) => crypto.createHmac('sha256', SEGREDO).update(dados).digest('base64url');
@@ -31,8 +32,25 @@ function decifrar(cifrado: string): string {
   return Buffer.concat([d.update(b.subarray(28)), d.final()]).toString('utf8');
 }
 
-export function emitirToken(usuarioId: number, banco: string, email: string, senha: string): string {
-  const dados = `${usuarioId}@${banco}.${Date.now() + VALIDADE_MS}.${cifrar(`${email}:${senha}`)}`;
+/**
+ * Senha lembrada no login (o navegador embutido não tem cofre de senhas): a senha cifrada aqui, presa ao login. O
+ * navegador guarda só isto, que não se lê e só serve para entrar neste Master com esse login.
+ */
+export const cifrarLembrete = (login: string, senha: string) => cifrar(`lembrete:${login.trim().toLowerCase()}:${senha}`);
+
+/** A senha do lembrete, se ele for deste login; senão null */
+export function abrirLembrete(login: string, lembrete: string): string | null {
+  try {
+    const prefixo = `lembrete:${login.trim().toLowerCase()}:`;
+    const t = decifrar(lembrete);
+    return t.startsWith(prefixo) ? t.slice(prefixo.length) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function emitirToken(usuarioId: number, banco: string, email: string, senha: string, manter = false): string {
+  const dados = `${usuarioId}@${banco}.${Date.now() + (manter ? VALIDADE_MANTER_MS : VALIDADE_MS)}.${cifrar(`${email}:${senha}`)}`;
   return `${dados}.${assinar(dados)}`;
 }
 

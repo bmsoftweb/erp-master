@@ -6,19 +6,30 @@ import { AvisoErro } from './AvisoErro';
 import { INPUT_CLASS_LG } from '../utils/formStyles';
 import { applyTheme, temaAtual, type ThemeMode } from '../utils/theme';
 import { login } from '../services/api';
+import { Toggle } from './Toggle';
+import { escolherManter, guardarLembrete, guardarLogin, lembreteDe, manterConectado, ultimoLogin } from '../utils/session';
+
+/** O que o campo Senha mostra enquanto vale a senha lembrada (só pontinhos; a senha real não está no navegador) */
+const SENHA_LEMBRADA = '********';
 import type { Usuario } from '../types';
 
 interface LoginViewProps {
   /** Mensagem mostrada ao abrir a tela, ex.: sessão recusada pelo servidor */
   avisoInicial?: string | null;
-  onLoginSuccess: (usuario: Usuario, token: string) => void;
+  /** manter: "Manter conectado" ligado (sessão continua ao reabrir o navegador) */
+  onLoginSuccess: (usuario: Usuario, token: string, manter: boolean) => void;
 }
 
 export const LoginView: React.FC<LoginViewProps> = ({ avisoInicial, onLoginSuccess }) => {
   const [theme, setTheme] = useState<ThemeMode>(temaAtual);
-  const [usuario, setUsuario] = useState('');
-  const [senha, setSenha] = useState('');
+  const [usuario, setUsuario] = useState(ultimoLogin);
+  // Com o usuário já preenchido, o foco vai direto para a senha
+  const [comLogin] = useState(() => Boolean(ultimoLogin()));
+  // Senha lembrada (cifrada pelo servidor): o campo vem preenchido e o login manda o lembrete no lugar da senha
+  const [lembrete, setLembrete] = useState(() => lembreteDe(ultimoLogin()));
+  const [senha, setSenha] = useState(() => (lembrete ? SENHA_LEMBRADA : ''));
   const [mostrarSenha, setMostrarSenha] = useState(false);
+  const [manter, setManter] = useState(manterConectado);
   const [carregando, setCarregando] = useState(false);
   const [erro, setErro] = useState<string | null>(avisoInicial ?? null);
 
@@ -33,10 +44,22 @@ export const LoginView: React.FC<LoginViewProps> = ({ avisoInicial, onLoginSucce
     setCarregando(true);
     setErro(null);
     try {
-      const r = await login(usuario.trim(), senha);
-      onLoginSuccess(r.usuario, r.token);
+      const r = await login(usuario.trim(), senha, manter, lembrete || undefined);
+      escolherManter(manter);
+      guardarLogin(usuario.trim());
+      guardarLembrete(usuario, r.lembrete);
+      // Oferece ao navegador guardar o usuário e a senha (o login não recarrega a página, e sem isto o Chrome às vezes não pergunta)
+      const Cred = (window as unknown as { PasswordCredential?: new (d: { id: string; password: string; name?: string }) => Credential }).PasswordCredential;
+      if (Cred && !lembrete) await navigator.credentials.store(new Cred({ id: usuario.trim(), password: senha, name: r.usuario.nome })).catch(() => undefined);
+      onLoginSuccess(r.usuario, r.token, manter);
     } catch (err) {
       setErro(err instanceof Error ? err.message : 'Não foi possível conectar ao servidor.');
+      // Senha lembrada recusada (trocada ou desta não vale mais): esquece e pede a digitada
+      if (lembrete) {
+        guardarLembrete(usuario, null);
+        setLembrete('');
+        setSenha('');
+      }
       setCarregando(false);
     }
   };
@@ -106,12 +129,20 @@ export const LoginView: React.FC<LoginViewProps> = ({ avisoInicial, onLoginSucce
                 <User className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-stone-400 dark:text-stone-500 pointer-events-none" />
                 <input
                   id="login-usuario"
+                  name="username"
                   type="text"
                   value={usuario}
-                  onChange={(e) => setUsuario(e.target.value)}
+                  onChange={(e) => {
+                    setUsuario(e.target.value);
+                    // Outro usuário: a senha lembrada é só a dele
+                    const l = lembreteDe(e.target.value);
+                    setLembrete(l);
+                    setSenha(l ? SENHA_LEMBRADA : '');
+                  }}
                   placeholder="seu usuário"
                   autoComplete="username"
-                  autoFocus
+                  autoFocus={!comLogin}
+                  onFocus={(e) => e.target.select()}
                   required
                   className={`${INPUT_CLASS_LG} w-full pl-11`}
                 />
@@ -126,17 +157,27 @@ export const LoginView: React.FC<LoginViewProps> = ({ avisoInicial, onLoginSucce
                 <Lock className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-stone-400 dark:text-stone-500 pointer-events-none" />
                 <input
                   id="login-senha"
+                  name="password"
                   type={mostrarSenha ? 'text' : 'password'}
                   value={senha}
-                  onChange={(e) => setSenha(e.target.value)}
+                  onChange={(e) => {
+                    // Digitou: vale a senha digitada, não a lembrada
+                    if (lembrete) {
+                      setLembrete('');
+                      setSenha(e.target.value.replace(SENHA_LEMBRADA, ''));
+                    } else setSenha(e.target.value);
+                  }}
+                  onFocus={(e) => e.target.select()}
                   placeholder="••••••••"
                   autoComplete="current-password"
+                  autoFocus={comLogin && !lembrete}
                   required
                   className={`${INPUT_CLASS_LG} w-full pl-11 pr-10`}
                 />
                 <button
                   type="button"
                   onClick={() => setMostrarSenha(!mostrarSenha)}
+                  disabled={Boolean(lembrete)}
                   className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-stone-400 hover:text-stone-600 dark:hover:text-stone-200 cursor-pointer"
                   tabIndex={-1}
                   title={mostrarSenha ? 'Esconder a senha' : 'Mostrar a senha'}
@@ -146,9 +187,19 @@ export const LoginView: React.FC<LoginViewProps> = ({ avisoInicial, onLoginSucce
               </div>
             </div>
 
+            <Toggle
+              id="login-manter"
+              checked={manter}
+              onChange={setManter}
+              label="Manter Conectado"
+              title="Continua conectado ao fechar e reabrir o navegador, por até 30 dias ou até clicar em Sair. Não use em computador de outras pessoas."
+            />
+
             <button
               type="submit"
               disabled={carregando}
+              // Usuário e senha lembrados: só falta clicar em Entrar
+              autoFocus={Boolean(lembrete)}
               className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3.5 rounded-xl shadow-lg shadow-indigo-200 dark:shadow-none transition-all flex items-center justify-center gap-2 mt-2 group disabled:opacity-70 cursor-pointer"
             >
               {carregando ? (

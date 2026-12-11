@@ -32,7 +32,9 @@ async function chamar<T>(method: string, url: string, corpo?: unknown): Promise<
 const get = <T>(url: string) => chamar<T>('GET', url);
 
 // ---------- Sessão ----------
-export const login = (login: string, senha: string) => chamar<{ token: string; usuario: Usuario }>('POST', '/api/login', { login, senha });
+/** lembrete: a senha lembrada (cifrada pelo servidor) no lugar da senha digitada */
+export const login = (login: string, senha: string, manter = false, lembrete?: string) =>
+  chamar<{ token: string; lembrete: string; usuario: Usuario }>('POST', '/api/login', lembrete ? { login, lembrete, manter } : { login, senha, manter });
 export const revalidarSessao = () => get<{ usuario: Usuario }>('/api/sessao');
 
 // ---------- Painel ----------

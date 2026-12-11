@@ -100,9 +100,9 @@ export default function App() {
     setAviso(mensagem ?? null);
   };
 
-  const entrar = (usuario: Usuario, token: string) => {
+  const entrar = (usuario: Usuario, token: string, manter: boolean) => {
     const nova = { usuario, token };
-    salvarSessao(nova);
+    salvarSessao(nova, manter);
     setTokenSessao(token);
     setSessao(nova);
     setActiveTab(telaInicial(usuario));

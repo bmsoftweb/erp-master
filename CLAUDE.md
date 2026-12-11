@@ -130,7 +130,13 @@ bm-estoque (ERP BMsoft): só tabelas `sys_*`.
 - Cada app tem ícone e cor próprios (`src/utils/apps.ts`, pela sigla do `sys_modulos`): o mesmo no logo do menu do
   app, no card de Módulos e na aba. O logo dos outros apps repete à mão o daqui (Estoque: `Package` em esmeralda).
 - Sessão sem estado (`server/sessao.ts`): token HMAC com `SESSION_SECRET` (obrigatório, ≥ 32 caracteres), válido por
-  12 h, guardado no `sessionStorage`. Leva login:senha cifrados (AES-GCM) só porque os módulos recebem
+  12 h, guardado no `sessionStorage` (termina ao fechar o navegador). "Manter Conectado" no login (toggle; a escolha fica em
+  `localStorage.bmmaster_manter`): token de 30 dias no `localStorage`, continua ao reabrir até vencer ou Sair (`src/utils/session.ts`).
+  O login tem `name`/`autoComplete` nos campos e chama `navigator.credentials.store` para o navegador oferecer salvar a senha. O login já vem com o último
+  usuário que entrou neste navegador (`localStorage.bmmaster_ultimo_login`) e a senha lembrada: o login devolve `lembrete`
+  (a senha cifrada pelo servidor e presa ao login, `cifrarLembrete`/`abrirLembrete` do `server/sessao.ts`), guardado em
+  `localStorage.bmmaster_lembrete` e mandado no lugar da senha (o campo mostra só pontinhos; a senha em texto nunca fica no
+  navegador). Recusado (senha trocada, outro login), some e o login pede a senha. Com os dois lembrados, o foco vai para Entrar. Leva login:senha cifrados (AES-GCM) só porque os módulos recebem
   `user=base64(login:senha)`: o link é montado no servidor (`/api/modulos/:id/link`) e a senha não chega ao navegador.
 - Entrada automática nos módulos: o link leva `user`, `g` (grupo do usuário), `e` (empresa principal), `tema`
   (`light`/`dark`, o modo do Master: o módulo abre igual; vale também para o módulo aberto por outro, `bm:abrir-modulo`, em
