@@ -2,6 +2,10 @@
 
 Mais recente primeiro. PATCH a cada envio ao GitHub; MAJOR/MINOR só quando pedido.
 
+## 0.1.28 — 2026-12-10
+
+- Organograma: marca d'água "BMsoft" como na tela de Módulos, parada no canto inferior direito e por cima do desenho (não pega o clique).
+
 ## 0.1.27 — 2026-12-10
 
 - Login: "Manter Conectado" (sessão de 30 dias, até Sair), o último usuário já preenchido e a senha lembrada cifrada pelo servidor (o campo mostra só pontinhos; senha trocada pede de novo). Campos que o navegador reconhece para salvar a senha.

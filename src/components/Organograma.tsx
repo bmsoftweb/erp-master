@@ -1029,7 +1029,12 @@ export const Organograma: React.FC<{
         <Carregando texto="Carregando módulos…" />
       ) : (
         <div className="flex-1 flex min-h-0">
-          <div className="flex-1 overflow-auto">
+          <div className="relative flex-1 flex min-w-0">
+          {/* Marca d'água como na tela de Módulos: parada no canto inferior direito (não rola com o desenho; afastada das barras de rolagem), por cima de tudo (não pega o clique) */}
+          <span aria-hidden className="absolute z-10 right-8 bottom-6 font-['Jost'] font-light tracking-tight text-[56px] leading-none text-stone-900/[0.1] dark:text-white/[0.1] select-none pointer-events-none">
+            BMsoft
+          </span>
+          <div className="relative flex-1 overflow-auto">
             <div
               ref={area}
               onDragOver={(e) =>
@@ -1589,6 +1594,7 @@ export const Organograma: React.FC<{
                 );
               })}
             </div>
+          </div>
           </div>
 
           {/* Paleta: as telas do menu de cada módulo, para arrastar até o desenho */}
