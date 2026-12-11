@@ -15,7 +15,7 @@ bm-estoque (ERP BMsoft): só tabelas `sys_*`.
   (grade de 4 colunas, `<Campo>`, Cancelar/Salvar no pé). `ListaCrm` e `FormCrm` vêm de
   `D:\projetos\bm-estoque\code\components`. Preferências de lista e layout em `sys_usuarios.config_listas`, chave
   `master_listas` (o resto do JSON é do Romaneio e do estoque).
-- Logo no topo da tela de Módulos (campo Logo em Grupos e Empresas, só o super grava): `sys_grupos.logo`/`sys_empresas.logo`
+- Logo no topo da tela de Módulos e do Organograma (no Organograma de quem monta, menor, no começo da barra; campo Logo em Grupos e Empresas, só o super grava): `sys_grupos.logo`/`sys_empresas.logo`
   + `logo_tipo` (script `D:/projetos/sqls/2026-12-10_logo_grupos_empresas.sql`). Vale a da empresa principal do usuário;
   sem ela, a do grupo; sem nenhuma, o BMsoft (só no nível user). `CampoLogo` ajusta a imagem ao espaço (200 × 40 px,
   gravada em 400 × 80 WebP: zoom, arrastar, Caber/Preencher) e vai no corpo da gravação (`logo`: sem a chave mantém, ''

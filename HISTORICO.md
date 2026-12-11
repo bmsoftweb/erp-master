@@ -2,6 +2,10 @@
 
 Mais recente primeiro. PATCH a cada envio ao GitHub; MAJOR/MINOR só quando pedido.
 
+## 0.1.29 — 2026-12-10
+
+- Organograma: logo da empresa (ou do grupo) no header, como na tela de Módulos; para quem monta, um pouco menor no começo da barra, sem apertar o título.
+
 ## 0.1.28 — 2026-12-10
 
 - Organograma: marca d'água "BMsoft" como na tela de Módulos, parada no canto inferior direito e por cima do desenho (não pega o clique).

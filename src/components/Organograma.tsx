@@ -23,6 +23,7 @@ import { AvisoErro, Toast } from './AvisoErro';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Toggle } from './Toggle';
 import { INPUT_CLASS } from './FormCrm';
+import { ESPACO_LOGO } from './CampoLogo';
 import {
   criarVarianteOrganograma,
   excluirVarianteOrganograma,
@@ -30,6 +31,7 @@ import {
   lerOrganograma,
   listar,
   meusModulos,
+  minhaLogo,
   salvarVarianteOrganograma,
   type CorArea,
   type DadosOrganograma,
@@ -239,6 +241,11 @@ export const Organograma: React.FC<{
   onSair?: () => void;
   onModulos?: () => void;
 }> = ({ usuario, onAbrir, nome, onSair, onModulos }) => {
+  // Logo da empresa principal (ou do grupo) no header, como na tela de Módulos; undefined enquanto carrega (não pisca o BMsoft)
+  const [logo, setLogo] = useState<string | null | undefined>(undefined);
+  useEffect(() => {
+    minhaLogo().then((r) => setLogo(r.imagem)).catch(() => setLogo(null));
+  }, []);
   const editor = ehAdmin(usuario);
   const escolheGrupo = ehSuper(usuario);
   const [modulos, setModulos] = useState<Modulo[] | null>(null);
@@ -911,9 +918,18 @@ export const Organograma: React.FC<{
   const visiveis = todos ?? [];
   const existe = (id: number) => (id < 0 ? !!org.nomes?.[id] || !!(org.pontos?.[id] && pos[id]) : !oculto.has(id) && visiveis.some((m) => m.id === id));
 
+  // Como na tela de Módulos: a logo da empresa/grupo; sem ela, o BMsoft só no nível user (sem o menu lateral, que tem a marca)
+  const marcaTopo = logo ? (
+    <img src={logo} alt="Logo da empresa" style={{ width: ESPACO_LOGO.largura, height: ESPACO_LOGO.altura }} />
+  ) : (
+    onSair && logo === null && <img src="/bmsoft_logo.png" alt="BMsoft" className="h-7 w-auto" />
+  );
+
   return (
     <Tela
       titulo="Organograma"
+      // Logo no meio do header, como na tela de Módulos; quem monta tem a barra cheia (grupo, organograma, botões): vai no começo das ações
+      centro={!editor && marcaTopo}
       subtitulo={
         editor
           ? 'Arraste os cards (no espaço vazio, marca vários para mover juntos), puxe uma bolinha do card (ou uma linha) até outro card ou linha para ligar e grave.'
@@ -923,6 +939,8 @@ export const Organograma: React.FC<{
         <>
           {editor && (
             <>
+              {/* Na barra cheia, a logo um pouco menor (mesma proporção) para não apertar o título */}
+              {marcaTopo && <span className="hidden xl:flex shrink-0 mr-1 [&>img]:!w-[150px] [&>img]:!h-[30px]">{marcaTopo}</span>}
               {escolheGrupo && (
                 <select
                   value={grupoId ?? ''}
