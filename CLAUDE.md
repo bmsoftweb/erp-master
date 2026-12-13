@@ -123,6 +123,7 @@ bm-estoque (ERP BMsoft): só tabelas `sys_*`.
 - O usuário tem `grupo_id` (SQL em `../extras/2026-11-10_usuarios_grupo.sql`). A empresa principal (`empresa_id`,
   lida no login dos outros sistemas: não remover) e as empresas liberadas precisam ser desse grupo.
 - Componentes padrão: `ConfirmDialog`, `AvisoErro`/`Toast` (canto inferior direito), `MenuAcoes`/`BotaoAcao`, `Toggle`.
+  `RodapeSistema` no pé da aba Master (versão, base, grupo, filial e usuário; `/api/rodape`), igual ao dos módulos (erp-vendas).
   `ListaCrm` e `MenuAcoes` são cópia dos do erp-vendas (olho e modo botões na coluna Ações, grade "ambas", posições fixas
   com `Vazio`), com dois acréscimos: clique na coluna Ações seleciona a linha (`onClickCapture`, como no erp-estoque) e
   título de coluna cortado mostra o nome na Dica (como no freteMicar). Mais de 4 ações: `acoesEmMenu` no `CadastroCrm`.
@@ -150,7 +151,7 @@ bm-estoque (ERP BMsoft): só tabelas `sys_*`.
   bm-estoque, `lib/origemMaster.ts`).
 - Banco do ERP por login (`server/banco.ts`, cópia idêntica em todos os apps; teste `npx tsx server/banco.test.ts`):
   `bmsoft.login_banco` (script `D:/projetos/sqls/bmsoft/2026-12-08_login_banco.sql`) tem só as exceções; login fora dela
-  abre o `MYSQL_DATABASE` (`bmerp_000000`). A demonstração é o `bmerp_999999`. O banco vai na sessão ou no token assinado e
+  abre o `MYSQL_DATABASE` (`bmerp_000001`). A demonstração é o `bmerp_999999`. O banco vai na sessão ou no token assinado e
   vale para a requisição inteira: o `pool` já é o do usuário. O login é único entre os bancos e o cadastro de usuários mantém
   a tabela (`registrarLogin`; o do erp-lite também). Todo ALTER roda em todos os bancos.
   O mesmo id existe em cada banco: cache em memória por id leva `bancoAtual()` na chave; id mandado a outro app (token,

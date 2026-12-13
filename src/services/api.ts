@@ -108,6 +108,7 @@ export const salvarVarianteOrganograma = (grupo: number, v: VarianteOrganograma)
   chamar<void>('PUT', `/api/organograma/variantes/${v.id}${consultaOrganograma(grupo)}`, v);
 export const excluirVarianteOrganograma = (grupo: number, id: number) => chamar<void>('DELETE', `/api/organograma/variantes/${id}${consultaOrganograma(grupo)}`);
 export const minhaLogo = () => get<{ imagem: string | null }>('/api/logo');
+export const lerRodape = () => get<{ base: string; grupo: string | null; empresa: string | null; usuario: string | null }>('/api/rodape');
 export const excluirCadastro = (cadastro: Cadastro, id: number) => chamar<void>('DELETE', `/api/${cadastro}/${id}`);
 
 // ---------- Configurações dos módulos por grupo (sys_grupos.config) ----------

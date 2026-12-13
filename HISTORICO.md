@@ -2,6 +2,11 @@
 
 Mais recente primeiro. PATCH a cada envio ao GitHub; MAJOR/MINOR só quando pedido.
 
+## 0.1.30 — 2026-12-13
+
+- Rodapé com versão, base, grupo, filial e usuário no pé das telas do Master, igual ao dos módulos (rota /api/rodape).
+- Banco padrão do ERP passa a ser o bmerp_000001 (banco.ts, .env.example e CLAUDE.md).
+
 ## 0.1.29 — 2026-12-10
 
 - Organograma: logo da empresa (ou do grupo) no header, como na tela de Módulos; para quem monta, um pouco menor no começo da barra, sem apertar o título.

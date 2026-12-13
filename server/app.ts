@@ -394,6 +394,21 @@ export function createApp() {
 
   app.get('/api/sessao', rota(async (_req, res) => ({ usuario: usuarioAtual(res) })));
 
+  // Rodapé das telas: base, grupo, filial (empresa principal) e login
+  app.get(
+    '/api/rodape',
+    rota(async (_req, res) => {
+      const [rows] = await pool.query<Linha[]>(
+        `SELECT u.login, g.nome AS grupo, COALESCE(NULLIF(e.nome_fantasia, ''), e.razao_social) AS empresa
+           FROM sys_usuarios u LEFT JOIN sys_grupos g ON g.id = u.grupo_id LEFT JOIN sys_empresas e ON e.id = u.empresa_id
+          WHERE u.id = ?`,
+        [usuarioAtual(res).id],
+      );
+      const r = rows[0] ?? {};
+      return { base: bancoAtual(), grupo: r.grupo ?? null, empresa: r.empresa ?? null, usuario: r.login ?? null };
+    }),
+  );
+
   // ==========================================================
   // Módulos (todos os papéis)
   // ==========================================================

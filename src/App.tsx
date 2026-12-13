@@ -13,6 +13,7 @@ import { Organograma } from './components/Organograma';
 import { Configuracoes } from './components/Configuracoes';
 import { AvisoErro } from './components/AvisoErro';
 import { BarraAbas, type AbaModulo } from './components/BarraAbas';
+import { RodapeSistema } from './components/RodapeSistema';
 import { linkModulo, meusModulos, revalidarSessao, setAoExpirarSessao, setTokenSessao } from './services/api';
 import { lerSessao, limparSessao, salvarSessao, type Sessao } from './utils/session';
 import { temaAtual } from './utils/theme';
@@ -229,7 +230,10 @@ export default function App() {
     <div className="h-screen overflow-hidden bg-stone-100/70 dark:bg-stone-950 text-stone-900 dark:text-stone-100 flex flex-col font-sans antialiased selection:bg-blue-600 selection:text-white">
       <BarraAbas abas={abas} ativa={abaAtiva} onAtivar={setAbaAtiva} onFechar={fecharAba} onAbrirFora={abrirFora} />
       <div className="flex-1 min-h-0 relative">
-        <div className={abaAtiva === 'master' ? 'h-full' : 'hidden'}>{master}</div>
+        <div className={abaAtiva === 'master' ? 'h-full flex flex-col' : 'hidden'}>
+          <div className="flex-1 min-h-0">{master}</div>
+          <RodapeSistema key={sessao.token} />
+        </div>
         {abas.map((a) => (
           <iframe
             key={a.id}
