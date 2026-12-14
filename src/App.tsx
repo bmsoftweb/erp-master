@@ -49,7 +49,7 @@ export default function App() {
   const [aviso, setAviso] = useState<string | null>(null);
   // Nível user (sem o menu lateral): Organograma no lugar dos Módulos
   const [organogramaUser, setOrganogramaUser] = useState(false);
-  const [activeTab, setActiveTab] = useState(() => (sessaoInicial ? telaInicial(sessaoInicial.usuario) : 'painel'));
+  const [activeTab, setActiveTab] = useState(() => (sessaoInicial ? telaInicial(sessaoInicial.usuario) : 'modulos'));
   const [menuMobile, setMenuMobile] = useState(false);
   // Grupo escolhido em Grupos > Empresas ou Configurações: telas sem item no menu, sempre de um grupo; navegar pelo menu fecha
   const [grupoEmpresas, setGrupoEmpresas] = useState<Grupo | null>(null);

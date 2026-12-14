@@ -41,4 +41,4 @@ export const podeAcessar = (u: Usuario | null, id: string) =>
   GRUPOS_MENU.some((g) => g.itens.some((it) => it.id === id && (!it.soAdmin || ehAdmin(u)) && (!it.soSuper || ehSuper(u))));
 
 /** Primeira tela depois do login */
-export const telaInicial = (u: Usuario) => (ehAdmin(u) ? 'painel' : 'modulos');
+export const telaInicial = (_u: Usuario) => 'modulos';

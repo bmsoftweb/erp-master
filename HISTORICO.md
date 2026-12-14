@@ -2,6 +2,12 @@
 
 Mais recente primeiro. PATCH a cada envio ao GitHub; MAJOR/MINOR só quando pedido.
 
+## 0.1.32 — 2026-12-14
+
+- Configurações do grupo > Assistente IA: toggle "Busca na internet" (config.ia.web), cobrada à parte na chave do grupo.
+- Depois do login, todos os níveis abrem na tela de Módulos.
+- Entrada (login e link do Master): o banco do login é procurado sempre a partir do banco padrão. A sessão antiga do navegador ("Manter Conectado" de um banco que não existe mais, como o bmerp_000000) não derruba mais a entrada com "Banco de dados indisponível".
+
 ## 0.1.31 — 2026-12-13
 
 - Configurações do grupo: aba Assistente IA (liga/desliga, modelo e chave da API da Anthropic do próprio grupo, em sys_grupos.config.ia). A chave nunca volta para a tela; em branco mantém a gravada.

@@ -754,7 +754,7 @@ export function createApp() {
       const chave = texto(b.chave, 'Chave da API', 300) || String(antes?.chave || ''); // em branco mantém a gravada
       const ativo = flag(b.ativo);
       if (ativo && !chave) throw new ErroApi(400, 'Informe a chave da API da Anthropic para ligar o assistente.');
-      return { ativo, modelo, chave };
+      return { ativo, modelo, chave, web: flag(b.web) };
     },
     estoque: (b) => {
       const fonte = String(b.imagens_fonte || 'google');
@@ -769,7 +769,7 @@ export function createApp() {
     rota(async (req, res) => {
       const c = await lerConfigGrupo(grupoPermitido(res, id(req.params.id)));
       // A chave da IA nunca vai para a tela: só se existe
-      if (c.ia) c.ia = { ativo: !!c.ia.ativo, modelo: c.ia.modelo, tem_chave: !!c.ia.chave };
+      if (c.ia) c.ia = { ativo: !!c.ia.ativo, modelo: c.ia.modelo, web: !!c.ia.web, tem_chave: !!c.ia.chave };
       return c;
     }),
   );

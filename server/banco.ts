@@ -96,7 +96,8 @@ export const bancoDeQuemEntra = (pool: Pool) => async (req: Request, res: Respon
       } catch {
         // token estragado: a rota recusa
       }
-    } else banco = await bancoDoLogin(pool, loginDe(req));
+      // No padrão: a sessão antiga do navegador (de outro banco, até de um que não existe mais) não vale para quem entra
+    } else banco = await comBanco(BANCO_PADRAO, () => bancoDoLogin(pool, loginDe(req)));
   } catch (err) {
     console.error('Banco do login:', err);
     return void res.status(503).json({ success: false, error: 'Banco de dados indisponível. Tente novamente.' });
