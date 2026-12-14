@@ -158,7 +158,9 @@ bm-estoque (ERP BMsoft): só tabelas `sys_*`.
   bm-estoque, `lib/origemMaster.ts`).
 - Banco do ERP por login (`server/banco.ts`, cópia idêntica em todos os apps; teste `npx tsx server/banco.test.ts`):
   `bmsoft.login_banco` (script `D:/projetos/sqls/bmsoft/2026-12-08_login_banco.sql`) tem só as exceções; login fora dela
-  abre o `MYSQL_DATABASE` (`bmerp_000001`). A demonstração é o `bmerp_999999`. O banco vai na sessão ou no token assinado e
+  abre o `MYSQL_DATABASE` (`bmerp_000001`). A demonstração é o `bmerp_999999`: o `url` dos módulos dela é o de produção
+  (cliente pode testar) e o localhost fica em `sys_modulos.url_debug`, que o Master usa só para o login com
+  `bmsoft.login_banco.debug = 1` (`loginEmDebug`; script `D:/projetos/sqls/2026-12-14_sys_modulos_url_debug.sql`). O banco vai na sessão ou no token assinado e
   vale para a requisição inteira: o `pool` já é o do usuário. O login é único entre os bancos e o cadastro de usuários mantém
   a tabela (`registrarLogin`; o do erp-lite também). Todo ALTER roda em todos os bancos.
   O mesmo id existe em cada banco: cache em memória por id leva `bancoAtual()` na chave; id mandado a outro app (token,

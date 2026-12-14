@@ -171,13 +171,33 @@ async function acessosDoPerfil(usuarioId: number): Promise<Record<string, '*' | 
   return a && typeof a === 'object' ? a : null;
 }
 
+/** Login marcado com debug em bmsoft.login_banco (desenvolvedor): os módulos abrem pelo sys_modulos.url_debug */
+async function loginEmDebug(res: Response): Promise<boolean> {
+  const login = String(res.locals.credencial ?? '').split(':')[0].trim().toLowerCase();
+  try {
+    const [[l]] = await pool.query<Linha[]>('SELECT debug FROM bmsoft.login_banco WHERE login = ?', [login]);
+    return !!Number(l?.debug);
+  } catch {
+    return false; // antes do script: sem a coluna debug
+  }
+}
+
 /**
  * Módulos do lançador. Super: todos. Admin: os liberados para alguma das empresas dele. Operador (user): desses, os
  * liberados no cadastro dele. Liberar um módulo traz os filhos dele e os pais (para chegar até eles); lista vazia =
  * todos. Só esconde: quem recusa o acesso pelo endereço é cada módulo (server/moduloLiberado.ts), com a mesma regra.
  */
 async function modulosDoUsuario(res: Response): Promise<Linha[]> {
-  const [todos] = await pool.query<Linha[]>('SELECT id, empresa_id, pai_id, sigla, descricao, descricao_detalhada, url, obs FROM sys_modulos ORDER BY pai_id, id');
+  const colunas = 'id, empresa_id, pai_id, sigla, descricao, descricao_detalhada, url, obs';
+  // Antes do script sqls/2026-12-14_sys_modulos_url_debug.sql não há url_debug
+  const [todos] = await pool
+    .query<Linha[]>(`SELECT ${colunas}, url_debug FROM sys_modulos ORDER BY pai_id, id`)
+    .catch((e) => (e?.code === 'ER_BAD_FIELD_ERROR' ? pool.query<Linha[]>(`SELECT ${colunas} FROM sys_modulos ORDER BY pai_id, id`) : Promise.reject(e)));
+  const debug = todos.some((m) => m.url_debug) && (await loginEmDebug(res));
+  for (const m of todos) {
+    if (debug && m.url_debug) m.url = m.url_debug;
+    delete m.url_debug;
+  }
   const eu = usuarioAtual(res);
   if (eu.role === 'super') return todos;
   const pai = new Map(todos.map((m) => [Number(m.id), Number(m.pai_id)]));

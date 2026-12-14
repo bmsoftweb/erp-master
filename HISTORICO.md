@@ -2,6 +2,11 @@
 
 Mais recente primeiro. PATCH a cada envio ao GitHub; MAJOR/MINOR só quando pedido.
 
+## 0.1.33 — 2026-12-14
+
+- sys_modulos.url_debug: endereço de desenvolvimento (localhost) do módulo; o Master usa só para o login com bmsoft.login_banco.debug = 1, os outros abrem pelo url.
+- Na demonstração (bmerp_999999) o url passou a ser o de produção, para cliente testar; o localhost ficou em url_debug (script D:/projetos/sqls/2026-12-14_sys_modulos_url_debug.sql, com reversão).
+
 ## 0.1.32 — 2026-12-14
 
 - Configurações do grupo > Assistente IA: toggle "Busca na internet" (config.ia.web), cobrada à parte na chave do grupo.
