@@ -188,16 +188,15 @@ async function loginEmDebug(res: Response): Promise<boolean> {
  * todos. Só esconde: quem recusa o acesso pelo endereço é cada módulo (server/moduloLiberado.ts), com a mesma regra.
  */
 async function modulosDoUsuario(res: Response): Promise<Linha[]> {
-  const colunas = 'id, empresa_id, pai_id, sigla, descricao, descricao_detalhada, url, obs';
-  // Antes do script sqls/2026-12-14_sys_modulos_url_debug.sql não há url_debug
-  const [todos] = await pool
-    .query<Linha[]>(`SELECT ${colunas}, url_debug FROM sys_modulos ORDER BY pai_id, id`)
-    .catch((e) => (e?.code === 'ER_BAD_FIELD_ERROR' ? pool.query<Linha[]>(`SELECT ${colunas} FROM sys_modulos ORDER BY pai_id, id`) : Promise.reject(e)));
-  const debug = todos.some((m) => m.url_debug) && (await loginEmDebug(res));
-  for (const m of todos) {
-    if (debug && m.url_debug) m.url = m.url_debug;
-    delete m.url_debug;
-  }
+  // SELECT *: url_debug e ativo podem ainda não existir no banco (script não rodado); ativo = 0 não aparece
+  const [linhas] = await pool.query<Linha[]>('SELECT * FROM sys_modulos ORDER BY pai_id, id');
+  const debug = linhas.some((m) => m.url_debug) && (await loginEmDebug(res));
+  const todos = linhas
+    .filter((m) => Number(m.ativo ?? 1) !== 0)
+    .map(({ id, empresa_id, pai_id, sigla, descricao, descricao_detalhada, url, url_debug, obs }) => ({
+      id, empresa_id, pai_id, sigla, descricao, descricao_detalhada, obs,
+      url: debug && url_debug ? url_debug : url,
+    })) as Linha[];
   const eu = usuarioAtual(res);
   if (eu.role === 'super') return todos;
   const pai = new Map(todos.map((m) => [Number(m.id), Number(m.pai_id)]));
@@ -562,9 +561,11 @@ export function createApp() {
         ...Object.keys(organograma?.nos ?? {}).map(Number),
         ...Object.values((organograma?.atalhos ?? {}) as Record<string, { modulo: number }>).map((a) => Number(a?.modulo)),
       ].filter((m) => m > 0 && !liberados.has(m));
-      const [bloqueados] = usados.length
-        ? await pool.query<Linha[]>('SELECT id, pai_id, sigla, descricao FROM sys_modulos WHERE id IN (?)', [[...new Set(usados)]])
-        : [[]];
+      // Módulo inativo (ativo = 0) some do desenho
+      const [achados] = usados.length ? await pool.query<Linha[]>('SELECT * FROM sys_modulos WHERE id IN (?)', [[...new Set(usados)]]) : [[]];
+      const bloqueados = (achados as Linha[])
+        .filter((m) => Number(m.ativo ?? 1) !== 0)
+        .map(({ id, pai_id, sigla, descricao }) => ({ id, pai_id, sigla, descricao }));
       const variantes =
         eu.role === 'admin' || eu.role === 'super'
           ? Object.entries(extras).map(([k, v]) => ({ id: Number(k), nome: v.nome, empresas: v.empresas, usuarios: v.usuarios }))

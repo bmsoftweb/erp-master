@@ -1558,6 +1558,8 @@ export const Organograma: React.FC<{
                 const p = pos[cid];
                 const at = org.atalhos?.[k];
                 const mod = at && visiveis.find((x) => x.id === at.modulo);
+                // Tela de módulo que não veio (inativo, ativo = 0): some junto com ele
+                if (at && !mod) return null;
                 if (mod && at) {
                   const { Icone, texto } = visualApp(mod.sigla);
                   const IconeTela = TELAS_MODULOS[mod.sigla]?.find((t) => t[0] === at.ir)?.[2] ?? Icone;
