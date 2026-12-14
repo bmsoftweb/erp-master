@@ -15,7 +15,7 @@ bm-estoque (ERP BMsoft): só tabelas `sys_*`.
   (grade de 4 colunas, `<Campo>`, Cancelar/Salvar no pé). `ListaCrm` e `FormCrm` vêm de
   `D:\projetos\bm-estoque\code\components`. Preferências de lista e layout em `sys_usuarios.config_listas`, chave
   `master_listas` (o resto do JSON é do Romaneio e do estoque).
-- Logo no topo da tela de Módulos e do Organograma (no Organograma de quem monta, menor, no começo da barra; campo Logo em Grupos e Empresas, só o super grava): `sys_grupos.logo`/`sys_empresas.logo`
+- Logo no topo da tela de Módulos e do Organograma (no Organograma de quem monta, à esquerda no lugar do título, sem subtítulo; campo Logo em Grupos e Empresas, só o super grava): `sys_grupos.logo`/`sys_empresas.logo`
   + `logo_tipo` (script `D:/projetos/sqls/2026-12-10_logo_grupos_empresas.sql`). Vale a da empresa principal do usuário;
   sem ela, a do grupo; sem nenhuma, o BMsoft (só no nível user). `CampoLogo` ajusta a imagem ao espaço (200 × 40 px,
   gravada em 400 × 80 WebP: zoom, arrastar, Caber/Preencher) e vai no corpo da gravação (`logo`: sem a chave mantém, ''
@@ -75,7 +75,10 @@ bm-estoque (ERP BMsoft): só tabelas `sys_*`.
 - Edição do grupo (toggle "Edição Lite" em Grupos, só o super): `sys_grupos.config.edicao = 'lite'`; sem a chave, é Pro. Grupo Lite usa o
   erp-all-in-one: o login do Master (menos super), vendas, compras, estoque, financ, CRM e B2B recusa. PDV e os emissores (nfe, nfs, bancos) aceitam.
 - Configurações (`sys_grupos.config`, uma aba por módulo) também não tem item no menu: abre pela ação "Configurações"
-  da lista de Grupos, sempre de um grupo. A aba Pesquisas (campos extras das pesquisas do erp-vendas e da de
+  da lista de Grupos, sempre de um grupo. Aba Assistente IA (`config.ia = { ativo, modelo, chave }`): o assistente dos
+  módulos (por ora só o erp-estoque, `server/ia.ts` de lá) usa sempre a chave da API da Anthropic do próprio grupo,
+  nunca uma da BMsoft; sem chave ou desligado, o botão some e a rota recusa. A chave nunca volta para a tela (o GET
+  devolve `tem_chave`) e em branco mantém a gravada. A aba Pesquisas (campos extras das pesquisas do erp-vendas e da de
   fornecedores do erp-compras, `ven_pesquisa_campos`) é só do super. O catálogo e o SQL das pesquisas ficam em
   `server/pesquisaCatalogo.ts`, cópia idêntica do arquivo do erp-vendas e do erp-compras (mudou num, copie para os outros). "Ver SQL" mostra e edita a consulta que o
   erp-vendas roda para o grupo: o SQL próprio (marcadores `:empresa`, `{filtros}`, `{busca}`) fica em

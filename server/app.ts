@@ -740,8 +740,22 @@ export function createApp() {
       return {};
     }
   };
-  /** Valida o que cada módulo grava; módulo novo = entrada nova aqui e aba nova em Configuracoes.tsx */
-  const CONFIG_MODULOS: Record<string, (b: Record<string, unknown>) => Record<string, unknown>> = {
+  /** Modelos do Assistente IA que o grupo pode escolher (o primeiro é o padrão) */
+  const MODELOS_IA = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'];
+  /**
+   * Valida o que cada módulo grava (antes = o que estava gravado); módulo novo = entrada nova aqui e aba nova em
+   * Configuracoes.tsx
+   */
+  const CONFIG_MODULOS: Record<string, (b: Record<string, unknown>, antes: Record<string, any>) => Record<string, unknown>> = {
+    // Assistente IA dos módulos: sempre com a chave do próprio grupo (nunca uma da BMsoft); a chave não volta para a tela
+    ia: (b, antes) => {
+      const modelo = String(b.modelo || MODELOS_IA[0]);
+      if (!MODELOS_IA.includes(modelo)) throw new ErroApi(400, 'Modelo inválido.');
+      const chave = texto(b.chave, 'Chave da API', 300) || String(antes?.chave || ''); // em branco mantém a gravada
+      const ativo = flag(b.ativo);
+      if (ativo && !chave) throw new ErroApi(400, 'Informe a chave da API da Anthropic para ligar o assistente.');
+      return { ativo, modelo, chave };
+    },
     estoque: (b) => {
       const fonte = String(b.imagens_fonte || 'google');
       if (fonte !== 'google' && fonte !== 'serper') throw new ErroApi(400, 'Fonte das imagens inválida.');
@@ -752,7 +766,12 @@ export function createApp() {
   };
   app.get(
     '/api/grupos/:id/config',
-    rota(async (req, res) => lerConfigGrupo(grupoPermitido(res, id(req.params.id)))),
+    rota(async (req, res) => {
+      const c = await lerConfigGrupo(grupoPermitido(res, id(req.params.id)));
+      // A chave da IA nunca vai para a tela: só se existe
+      if (c.ia) c.ia = { ativo: !!c.ia.ativo, modelo: c.ia.modelo, tem_chave: !!c.ia.chave };
+      return c;
+    }),
   );
   app.put(
     '/api/grupos/:id/config/:modulo',
@@ -760,7 +779,8 @@ export function createApp() {
       const grupoId = grupoPermitido(res, id(req.params.id));
       const validar = CONFIG_MODULOS[req.params.modulo];
       if (!validar) throw new ErroApi(400, 'Módulo sem configuração.');
-      const json = JSON.stringify({ ...(await lerConfigGrupo(grupoId)), [req.params.modulo]: validar(req.body || {}) });
+      const atual = await lerConfigGrupo(grupoId);
+      const json = JSON.stringify({ ...atual, [req.params.modulo]: validar(req.body || {}, atual[req.params.modulo] || {}) });
       if (json.length > 60_000) throw new ErroApi(413, 'Configuração muito grande.');
       await pool.query('UPDATE sys_grupos SET config = ? WHERE id = ?', [json, grupoId]);
     }),

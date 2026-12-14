@@ -11,7 +11,7 @@ export interface Passo {
 }
 
 interface TelaProps {
-  titulo: string;
+  titulo: React.ReactNode;
   /** Caminho até esta tela, antes do título: "Grupos > Empresas" */
   caminho?: Passo[];
   subtitulo?: React.ReactNode;

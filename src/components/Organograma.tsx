@@ -927,20 +927,15 @@ export const Organograma: React.FC<{
 
   return (
     <Tela
-      titulo="Organograma"
-      // Logo no meio do header, como na tela de Módulos; quem monta tem a barra cheia (grupo, organograma, botões): vai no começo das ações
+      // Quem monta: a logo à esquerda no lugar do título (a barra da direita é cheia); sem logo, o título
+      titulo={editor && marcaTopo ? <span className="flex">{marcaTopo}</span> : 'Organograma'}
+      // Logo no meio do header, como na tela de Módulos
       centro={!editor && marcaTopo}
-      subtitulo={
-        editor
-          ? 'Arraste os cards (no espaço vazio, marca vários para mover juntos), puxe uma bolinha do card (ou uma linha) até outro card ou linha para ligar e grave.'
-          : 'Clique num módulo para abrir.'
-      }
+      subtitulo={editor ? undefined : 'Clique num módulo para abrir.'}
       acoes={
         <>
           {editor && (
             <>
-              {/* Na barra cheia, a logo um pouco menor (mesma proporção) para não apertar o título */}
-              {marcaTopo && <span className="hidden xl:flex shrink-0 mr-1 [&>img]:!w-[150px] [&>img]:!h-[30px]">{marcaTopo}</span>}
               {escolheGrupo && (
                 <select
                   value={grupoId ?? ''}

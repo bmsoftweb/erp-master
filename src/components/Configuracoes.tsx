@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowLeft, Package, Search } from 'lucide-react';
+import { ArrowLeft, Package, Search, Sparkles } from 'lucide-react';
+import { Toggle } from './Toggle';
 import { Tela, Carregando } from './Tela';
 import { FormCrm, Campo, INPUT_CLASS, HINT_CLASS } from './FormCrm';
 import { Toast } from './AvisoErro';
@@ -21,8 +22,23 @@ interface ConfigEstoque {
   serper_api_key: string;
 }
 
+/** Assistente IA dos módulos: só com a chave do próprio grupo; a chave gravada nunca volta (tem_chave) */
+interface ConfigIa {
+  ativo: boolean;
+  modelo: string;
+  chave: string;
+  tem_chave: boolean;
+}
+const MODELOS_IA = [
+  ['claude-opus-5-5', 'Claude Opus 5.5 (melhor resultado)'],
+  ['claude-sonnet-5-5', 'Claude Sonnet 5.5 (mais barato)'],
+  ['claude-haiku-5-5', 'Claude Haiku 5.5 (bem mais barato, mais simples)'],
+];
+const daIa = (c: any): ConfigIa => ({ ativo: !!c?.ativo, modelo: c?.modelo || MODELOS_IA[0][0], chave: '', tem_chave: !!c?.tem_chave });
+
 const ABAS = [
   { id: 'estoque', titulo: 'Estoque', Icone: Package, soSuper: false },
+  { id: 'ia', titulo: 'Assistente IA', Icone: Sparkles, soSuper: false },
   { id: 'pesquisas', titulo: 'Pesquisas', Icone: Search, soSuper: true },
 ] as const;
 type Aba = (typeof ABAS)[number]['id'];
@@ -34,6 +50,7 @@ export const Configuracoes: React.FC<{ usuario: Usuario; grupo: Grupo; onVoltar:
   const [aba, setAba] = useState<Aba>('estoque');
   const [config, setConfig] = useState<Record<string, any> | null>(null);
   const [estoque, setEstoque] = useState<ConfigEstoque>(doEstoque(null));
+  const [ia, setIa] = useState<ConfigIa>(daIa(null));
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -44,6 +61,7 @@ export const Configuracoes: React.FC<{ usuario: Usuario; grupo: Grupo; onVoltar:
       .then((c) => {
         setConfig(c);
         setEstoque(doEstoque(c.estoque));
+        setIa(daIa(c.ia));
       })
       .catch((e) => setErro(e.message));
   };
@@ -54,7 +72,10 @@ export const Configuracoes: React.FC<{ usuario: Usuario; grupo: Grupo; onVoltar:
     setSalvando(true);
     setErro(null);
     try {
-      await salvarConfigGrupo(grupoId, aba, estoque);
+      if (aba === 'ia') {
+        await salvarConfigGrupo(grupoId, 'ia', { ativo: ia.ativo, modelo: ia.modelo, chave: ia.chave });
+        setIa({ ...ia, chave: '', tem_chave: ia.tem_chave || !!ia.chave.trim() });
+      } else await salvarConfigGrupo(grupoId, aba, estoque);
       setToast('Configurações salvas.');
     } catch (err: any) {
       setErro(err.message);
@@ -90,6 +111,48 @@ export const Configuracoes: React.FC<{ usuario: Usuario; grupo: Grupo; onVoltar:
         <PesquisaCampos grupoId={grupoId} />
       ) : !config ? (
         <Carregando />
+      ) : aba === 'ia' ? (
+        <FormCrm
+          onSubmit={salvar}
+          onCancel={() => carregar(grupoId)}
+          saving={salvando}
+          erro={erro}
+          onFecharErro={() => setErro(null)}
+          rodape={`Grupo #${grupoId} • Assistente IA`}
+        >
+          <Campo rotulo="Assistente IA" dica="Ligado, os módulos mostram o botão Assistente IA no menu (por ora só o Estoque).">
+            <Toggle checked={ia.ativo} onChange={(v) => setIa({ ...ia, ativo: v })} />
+          </Campo>
+          <Campo rotulo="Modelo" span={2} dica="Os modelos mais baratos custam menos por pedido, mas erram mais em tarefas longas.">
+            <select value={ia.modelo} onChange={(e) => setIa({ ...ia, modelo: e.target.value })} className={INPUT_CLASS}>
+              {MODELOS_IA.map(([v, t]) => (
+                <option key={v} value={v}>{t}</option>
+              ))}
+            </select>
+          </Campo>
+          <Campo
+            rotulo="Chave da API da Anthropic"
+            span={4}
+            dica={
+              ia.tem_chave
+                ? 'Há uma chave gravada (não é mostrada). Em branco, mantém a gravada; digite outra para trocar.'
+                : 'Chave do próprio grupo (platform.claude.com → API Keys): o uso é cobrado na conta dele. Sem chave, o assistente não funciona.'
+            }
+          >
+            <input
+              type="password"
+              required={ia.ativo && !ia.tem_chave}
+              maxLength={300}
+              autoComplete="new-password"
+              spellCheck={false}
+              placeholder={ia.tem_chave ? '•••••••• (gravada)' : 'sk-ant-...'}
+              value={ia.chave}
+              onChange={(e) => setIa({ ...ia, chave: e.target.value })}
+              onFocus={(e) => e.target.select()}
+              className={INPUT_CLASS + ' font-mono'}
+            />
+          </Campo>
+        </FormCrm>
       ) : (
         aba === 'estoque' && (
           <FormCrm

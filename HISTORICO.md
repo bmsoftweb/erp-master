@@ -2,6 +2,11 @@
 
 Mais recente primeiro. PATCH a cada envio ao GitHub; MAJOR/MINOR só quando pedido.
 
+## 0.1.31 — 2026-12-13
+
+- Configurações do grupo: aba Assistente IA (liga/desliga, modelo e chave da API da Anthropic do próprio grupo, em sys_grupos.config.ia). A chave nunca volta para a tela; em branco mantém a gravada.
+- Organograma: no modo de montar, o logo da empresa fica à esquerda no lugar do título, sem subtítulo.
+
 ## 0.1.30 — 2026-12-13
 
 - Rodapé com versão, base, grupo, filial e usuário no pé das telas do Master, igual ao dos módulos (rota /api/rodape).
