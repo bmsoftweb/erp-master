@@ -23,7 +23,8 @@ bm-estoque (ERP BMsoft): só tabelas `sys_*`.
 - Organograma (menu Sistemas; no nível user, botão no topo de Módulos): os módulos do usuário em cards que o super e o
   admin arrastam, ligam (bolinha no pé do card) e gravam, um por grupo (o admin, o dele; o super escolhe o grupo), em
   `sys_grupos.config.organograma` (`{ nos: { <modulo_id>: {x, y} }, ligacoes: [[de, para]], nomes: { <id negativo>: nome } }`). Só desenho: não muda
-  `pai_id` nem a tela de Módulos. O usuário comum só vê o do próprio grupo e clica para abrir o módulo. Além do padrão do grupo, o grupo pode ter organogramas extras em
+  `pai_id` nem a tela de Módulos. O usuário comum só vê o do próprio grupo e clica para abrir o módulo. Olho na barra
+  (quem monta): mostra o desenho da tela como o usuário comum vê, sem edição e sem o menu lateral (`comoUsuario`/`onComoUsuario`; não grava nem recarrega). Além do padrão do grupo, o grupo pode ter organogramas extras em
   `sys_grupos.config.organogramas` (`{ <id>: { nome, empresas: [ids], usuarios: [ids], dados } }`; select "Organograma" na
   barra, "+ Novo organograma…" copia o desenho da tela, "Quem vê" marca empresas e usuários do grupo, lixeira apaga):
   quem entra vê o extra que marca o usuário; senão, o que marca a empresa principal dele; senão, o padrão. Cada empresa

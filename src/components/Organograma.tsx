@@ -4,6 +4,8 @@ import {
   Users,
   ChevronDown,
   ChevronRight,
+  Eye,
+  EyeOff,
   LayoutGrid,
   LayoutTemplate,
   Loader2,
@@ -240,13 +242,22 @@ export const Organograma: React.FC<{
   nome?: string;
   onSair?: () => void;
   onModulos?: () => void;
-}> = ({ usuario, onAbrir, nome, onSair, onModulos }) => {
+  /** Olho ligado/desligado: o App esconde o menu lateral enquanto mostra como o usuário vê */
+  onComoUsuario?: (v: boolean) => void;
+}> = ({ usuario, onAbrir, nome, onSair, onModulos, onComoUsuario }) => {
   // Logo da empresa principal (ou do grupo) no header, como na tela de Módulos; undefined enquanto carrega (não pisca o BMsoft)
   const [logo, setLogo] = useState<string | null | undefined>(undefined);
   useEffect(() => {
     minhaLogo().then((r) => setLogo(r.imagem)).catch(() => setLogo(null));
   }, []);
-  const editor = ehAdmin(usuario);
+  const podeMontar = ehAdmin(usuario);
+  // Olho na barra: quem monta vê o desenho como o usuário comum (sem edição, clique abre o módulo); nada é gravado
+  const [comoUsuario, setComoUsuario] = useState(false);
+  const editor = podeMontar && !comoUsuario;
+  useEffect(() => {
+    onComoUsuario?.(comoUsuario);
+  }, [comoUsuario]);
+  useEffect(() => () => onComoUsuario?.(false), []); // saiu da tela: o menu volta
   const escolheGrupo = ehSuper(usuario);
   const [modulos, setModulos] = useState<Modulo[] | null>(null);
   const [grupos, setGrupos] = useState<Grupo[]>([]);
@@ -318,7 +329,7 @@ export const Organograma: React.FC<{
 
   // Quem monta abre o organograma escolhido (padrão do grupo no começo); quem só vê recebe o dele
   const carregar = (grupo?: number, variante?: number) =>
-    lerOrganograma(grupo, editor ? (variante ?? 0) : undefined)
+    lerOrganograma(grupo, podeMontar ? (variante ?? 0) : undefined)
       .then((r) => {
         setGrupoId(r.grupo_id);
         setVarianteId(r.variante ?? 0);
@@ -934,6 +945,20 @@ export const Organograma: React.FC<{
       subtitulo={editor ? undefined : 'Clique num módulo para abrir.'}
       acoes={
         <>
+          {podeMontar && (
+            <button
+              type="button"
+              onClick={() => {
+                setSelecao([]);
+                setComoUsuario((v) => !v);
+              }}
+              title={comoUsuario ? 'Voltar ao desenho' : 'Ver como usuário'}
+              data-dica-desc={comoUsuario ? 'Volta a montar o organograma' : 'Mostra o desenho como o usuário comum vê (sem edição; o que não foi gravado também aparece)'}
+              className={`${BOTAO_SECUNDARIO} ${comoUsuario ? 'text-blue-600 border-blue-300' : ''}`}
+            >
+              {comoUsuario ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+            </button>
+          )}
           {editor && (
             <>
               {escolheGrupo && (

@@ -2,6 +2,10 @@
 
 Mais recente primeiro. PATCH a cada envio ao GitHub; MAJOR/MINOR só quando pedido.
 
+## 0.1.35 — 2026-12-14
+
+- Organograma: olho na barra do modo de desenho mostra a tela como o usuário comum vê (sem edição, sem a barra de desenho, sem o painel e sem o menu lateral; clique abre o módulo). Olho riscado volta ao desenho; não grava nem recarrega.
+
 ## 0.1.34 — 2026-12-14
 
 - Módulo com sys_modulos.ativo = 0 não aparece: some da tela de Módulos, das listas, do link de entrada e do organograma (com os cards de tela dele).

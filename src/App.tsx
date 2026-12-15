@@ -51,6 +51,8 @@ export default function App() {
   const [organogramaUser, setOrganogramaUser] = useState(false);
   const [activeTab, setActiveTab] = useState(() => (sessaoInicial ? telaInicial(sessaoInicial.usuario) : 'modulos'));
   const [menuMobile, setMenuMobile] = useState(false);
+  // Olho do organograma (ver como usuário): sem o menu lateral, como o usuário comum
+  const [semMenu, setSemMenu] = useState(false);
   // Grupo escolhido em Grupos > Empresas ou Configurações: telas sem item no menu, sempre de um grupo; navegar pelo menu fecha
   const [grupoEmpresas, setGrupoEmpresas] = useState<Grupo | null>(null);
   const [grupoConfig, setGrupoConfig] = useState<Grupo | null>(null);
@@ -193,14 +195,14 @@ export default function App() {
       </div>
     ) : (
       <div className="h-full flex">
-        <Sidebar
+        {!semMenu && <Sidebar
           activeTab={tela}
           setActiveTab={navegar}
           usuario={usuario}
           onLogout={() => sair()}
           isOpenMobile={menuMobile}
           onCloseMobile={() => setMenuMobile(false)}
-        />
+        />}
         <div className="flex-1 flex flex-col min-w-0 min-h-0">
           <AbrirMenuMobile.Provider value={() => setMenuMobile(true)}>
             {tela === 'painel' && <Painel usuario={usuario} onNavegar={navegar} />}
@@ -220,7 +222,7 @@ export default function App() {
             {tela === 'perfis' && <Perfis usuario={usuario} />}
             {tela === 'desenvolvedor' && <Desenvolvedor />}
             {tela === 'modulos' && <Modulos onAbrir={abrirModulo} />}
-            {tela === 'organograma' && <Organograma usuario={usuario} onAbrir={abrirModulo} />}
+            {tela === 'organograma' && <Organograma usuario={usuario} onAbrir={abrirModulo} onComoUsuario={setSemMenu} />}
           </AbrirMenuMobile.Provider>
         </div>
       </div>
